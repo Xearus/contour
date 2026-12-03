@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/fsprojekti/opengcode-multislicer-corpus",
+  "revision": "43b42ee435edf03afd8153864b2be8524781726b",
+  "release": "v1.0.0",
+  "archive_prefix": "opengcode-multislicer-corpus-v1.0.0/",
+  "archive_url": "https://github.com/fsprojekti/opengcode-multislicer-corpus/releases/download/v1.0.0/opengcode-multislicer-corpus-v1.0.0.zip",
+  "archive_size_bytes": 413160391,
+  "archive_sha256": "3b2cd14c13f765638bb59e4d8f4c9dac31abd6bd03b37d0f249b8971e2747a0a",
+  "declared_corpus": {
+    "models": 20,
+    "gcode_files": 60,
+    "role": "candidate cross-slicer comparison corpus, not a correctness oracle",
+    "license_policy": "Each model and derived G-code retain their per-model license; no blanket corpus license."
+  },
+  "selected_pair": {
+    "model_id": "rackstack_hinge",
+    "license": "MIT",
+    "upstream_source": "https://github.com/jazwa/rackstack/blob/8e296e935aad89a6d1a5023da79becc634c10c2d/stl/micro/rack/hingeModule.stl",
+    "input": {
+      "path": "data/corpus/source-models/rackstack-hinge-module.stl",
+      "size_bytes": 38484,
+      "sha256": "5e04b5da279febdb8efbfeb7e05ef50787e8fe4cfba2de477b26d7a3810b8c57"
+    },
+    "outputs": [
+      {
+        "slicer": "PrusaSlicer",
+        "version": "2.9.6",
+        "path": "data/corpus/generated/gcode/prusa/rackstack_hinge.gcode",
+        "size_bytes": 316712,
+        "sha256": "3961ee85ee32938b17151ddd37e2ed800b89801b185b5ace76f48ff3b18e8761"
+      },
+      {
+        "slicer": "CuraEngine",
+        "version": "5.13.0",
+        "path": "data/corpus/generated/gcode/cura/rackstack_hinge.gcode",
+        "size_bytes": 264386,
+        "sha256": "f1a51107fda5819a776de26b6068be1e577111bb2e84eb27341592842d582c33"
+      },
+      {
+        "slicer": "OrcaSlicer",
+        "version": "2.4.2",
+        "path": "data/corpus/generated/gcode/orca/rackstack_hinge.gcode",
+        "size_bytes": 280935,
+        "sha256": "d9c608650aa0a780a6a6d283107329ce9a47ee7f08b985ad4ee81ad6f53e879b"
+      }
+    ],
+    "metadata": [
+      "LICENSE.md",
+      "data/corpus/source-models.csv",
+      "data/corpus/slicing-plan.csv",
+      "data/corpus/ATTRIBUTION.md",
+      "data/corpus/licenses/rackstack-MIT.txt",
+      "data/corpus/generated/gcode-manifest.csv",
+      "code/slicing/toolchain.json"
+    ],
+    "profile_directory": "data/corpus/generated/resolved-profiles/"
+  },
+  "limitations": [
+    "Hashes establish artifact identity and provenance, not geometric equivalence or printer safety.",
+    "The corpus uses a virtual Prusa XL and native slicer planning; it is not an X2D reference profile.",
+    "Resolved profiles, generation logs and slicer-specific command-line overrides must be reviewed before comparing Contour output.",
+    "Equal bounds, layer counts or total extrusion alone do not establish similar deposited geometry or print quality."
+  ]
+}

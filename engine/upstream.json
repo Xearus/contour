@@ -32,6 +32,23 @@
     {
       "path": "src/slic3r/Utils/ColorSpaceConvert.cpp",
       "reason": "Build upstream color calculations without the unrelated wxColour conversion helpers in headless mode."
+    },
+    {
+      "path": "tests/test_utils.hpp",
+      "reason": "Supply current OBJ loader metadata/diagnostic arguments and reject load failures while recovering original mesh tests."
+    }
+  ],
+  "recovered_test_sources": [
+    "tests/libslic3r/test_polygon.cpp",
+    "tests/libslic3r/test_clipper_offset.cpp",
+    "tests/libslic3r/test_indexed_triangle_set.cpp"
+  ],
+  "known_quality_regressions": [
+    {
+      "case": "Simplify mesh by Quadric edge collapse to 5%",
+      "source": "tests/libslic3r/test_indexed_triangle_set.cpp:282",
+      "assertion": "is_similar(its, mesh.its, cfg)",
+      "status": "Original reverse surface-distance assertion fails. Separately characterized by an exact JUnit failure check, not counted as validated simplification correctness."
     }
   ],
   "full_slicing_pipeline_verified": false,

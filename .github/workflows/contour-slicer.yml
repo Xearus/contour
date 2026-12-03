@@ -5,6 +5,10 @@ on:
     paths:
       - engine/**
       - rust/**
+      - tests/libslic3r/**
+      - tests/test_utils.hpp
+      - tests/data/**
+      - tests/catch2/**
       - src/**
       - cmake/**
       - version.inc
@@ -13,6 +17,10 @@ on:
     paths:
       - engine/**
       - rust/**
+      - tests/libslic3r/**
+      - tests/test_utils.hpp
+      - tests/data/**
+      - tests/catch2/**
       - src/**
       - cmake/**
       - version.inc
@@ -67,4 +75,5 @@ jobs:
             build/contour-slicer/results.xml
             build/contour-slicer/runtime-libraries.txt
             build/contour-slicer/Testing/Temporary/LastTest.log
+            build/contour-slicer/slicer/upstream-known-regression.xml
           if-no-files-found: ignore

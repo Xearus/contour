@@ -159,6 +159,93 @@ A configured job is not evidence that it passed.
 Broad model-to-G-code regressions, X2D output verification, and physical print
 validation are still required before describing Contour as a usable slicer.
 
+## Compiled FFF coverage and recovered tests
+
+The headless build also runs the original polygon, polygon-offset and indexed
+triangle-mesh test sources. Their assertions are unchanged. The shared test OBJ
+loader is adapted to the current upstream API, with explicit load-error handling.
+
+**Known upstream quality-test failure, not fixed or dismissed:** `Simplify mesh by Quadric edge collapse
+to 5%` fails its reverse surface-distance assertion on the frog mesh
+(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Twelve other original
+cases pass. This case is separated from the passing suite and executed by
+`contour.upstream-known-regression`, which requires exactly the recorded failing
+assertion and no others. An unexpected pass also requires re-triage. Its JUnit
+artifact retains the failure; a green characterization check does **not** mean
+mesh simplification is validated. Running `contour_upstream_tests` unfiltered
+still exposes the original failure.
+Whether the implementation or inherited tolerance needs correction remains to
+be triaged; neither the assertion nor its tolerance has been relaxed.
+
+Use a fresh build directory for each coverage baseline. In the slicing
+dependency container, configure with both `-DCONTOUR_BUILD_SLICER=ON` and
+`-DCONTOUR_ENABLE_COVERAGE=ON`, then build and run CTest and the Rust checks above.
+Coverage uses GCC with atomic counters because slicing runs worker threads.
+Generate reports inside that same container/mount layout:
+
+```sh
+python3 /src/engine/coverage/report.py --root /src --build /build \
+  --output /build/report
+```
+
+The separate `Contour compiled FFF coverage` workflow contains the complete
+recipe. Its artifact includes annotated HTML, raw gcovr JSON, per-subsystem
+line/function/branch summaries, zero-hit files and a translation-unit inventory.
+The inventory rejects missing instrumentation, non-atomic counters and a
+component-only build masquerading as a core report. Adapter, slicing-core and
+bundled-source totals stay separate; the checker has its own existing report.
+The baseline intentionally has no arbitrary percentage gate yet.
+
+This measures the **compiled FFF source closure**, including compiled but unused
+import/CAD functionality, not every upstream capability. System libraries,
+disabled source files, preprocessor-disabled code and uninstantiated templates
+are outside its denominator. Translation units with no reported executable
+lines are listed explicitly rather than silently treated as covered. Rust
+wrapper execution exercises the C++ engine but Rust source coverage is separate.
+Full-pipeline sanitizer/fuzzing campaigns and broader feature fixtures remain
+subsequent reliability work; the lightweight sanitizer job is not that evidence.
+
+## Paired models and reference G-code
+
+[`engine/fixtures/reference-corpora.json`](engine/fixtures/reference-corpora.json)
+pins the [OpenGCode MultiSlicer Corpus](https://github.com/fsprojekti/opengcode-multislicer-corpus)
+release and commit. It provides 20 source geometries paired with 60 G-code
+outputs from PrusaSlicer, CuraEngine and OrcaSlicer, plus source/output hashes,
+slicer versions, profiles and generation metadata. These are comparison
+candidates, **not trusted ground truth or printable Contour jobs**.
+
+The initial selected pair is an MIT-licensed rack hinge STL with outputs from
+all three engines. Large assets are optional and stay outside Git and default
+CI. To import the pinned release archive (approximately 413 MB):
+
+```sh
+mkdir -p build/reference-cache
+gh release download v1.0.0 --repo fsprojekti/opengcode-multislicer-corpus \
+  --pattern opengcode-multislicer-corpus-v1.0.0.zip --dir build/reference-cache
+python3 engine/fixtures/import_reference.py \
+  --archive build/reference-cache/opengcode-multislicer-corpus-v1.0.0.zip \
+  --output build/reference-cache/verified
+```
+
+The offline importer checks the archive and selected STL/G-code sizes and
+SHA-256 hashes, preserves accompanying attribution/license manifests and
+profiles, rejects path escapes and differing existing files, and writes a local
+provenance record. It never executes downloaded code or sends G-code to a
+printer. The corpus has per-model licenses, not one blanket data license.
+Its virtual Prusa XL setup is not an X2D reference.
+
+**Semantic comparison remains to be implemented.** The intended comparison is
+not text equality, equal bounds, equal layer counts or equal total filament.
+It must interpret positioning/extrusion modes, resets, units, tools and arcs;
+distinguish retractions, primes and Z hops from deposited material; and compare
+per-layer/per-tool deposition footprints and material distribution with explicit
+geometric tolerances. Missing holes or thin features must not disappear behind
+an acceptable whole-object average. Thermal, cooling, travel and ordering
+constraints need separate checks: similar deposited geometry alone does not
+prove similar printability, strength or safety. Same-engine regressions and
+cross-slicer comparisons need different tolerances and matched effective
+settings. We do not yet claim the three reference outputs are equivalent.
+
 The inherited project and applicable Contour changes are licensed under
 AGPLv3; bundled dependencies retain their own licenses. The original Bambu
 Studio documentation follows.

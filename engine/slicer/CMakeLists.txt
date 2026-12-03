@@ -55,6 +55,16 @@ endif()
 foreach(dependency build-utils admesh boost clipper miniz glu-libtess qhull semver libigl mcut libnest2d)
     add_subdirectory("${LIBDIR}/${dependency}" "upstream/${dependency}")
 endforeach()
+if(CONTOUR_ENABLE_COVERAGE)
+    foreach(dependency admesh clipper miniz_static glu-libtess qhullstatic mcut libnest2d nowide semver)
+        if(TARGET ${dependency})
+            target_compile_options(${dependency} PRIVATE
+                $<TARGET_PROPERTY:contour_instrumentation,INTERFACE_COMPILE_OPTIONS>)
+            target_link_options(${dependency} PRIVATE
+                $<TARGET_PROPERTY:contour_instrumentation,INTERFACE_LINK_OPTIONS>)
+        endif()
+    endforeach()
+endif()
 add_subdirectory("${LIBDIR}/libslic3r" upstream/libslic3r)
 
 add_library(contour_engine SHARED api.cpp)
@@ -69,9 +79,22 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 add_executable(contour-slice main.cpp)
-target_link_libraries(contour-slice PRIVATE contour_engine)
+target_link_libraries(contour-slice PRIVATE contour_engine contour_instrumentation)
 
 if(BUILD_TESTING)
+    add_executable(contour_upstream_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_polygon.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_offset.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_indexed_triangle_set.cpp")
+    target_include_directories(contour_upstream_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_upstream_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_upstream_tests PRIVATE libslic3r)
+    add_test(NAME contour.upstream-algorithms COMMAND contour_upstream_tests
+        "~Simplify mesh by Quadric edge collapse to 5%")
+    set_tests_properties(contour.upstream-algorithms PROPERTIES TIMEOUT 180 LABELS "geometry;upstream")
     # Expose missing initialization instead of relying on zeroed stack pages.
     include(CheckCXXCompilerFlag)
     check_cxx_compiler_flag("-ftrivial-auto-var-init=pattern" CONTOUR_HAS_PATTERN_INIT)
@@ -85,6 +108,15 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_BINARY_DIR}/unused-c-api-output.gcode")
     set_tests_properties(contour.c-api PROPERTIES TIMEOUT 60 LABELS "pipeline;api")
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME contour.reliability-tools COMMAND "${Python3_EXECUTABLE}"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/test_reliability_tools.py")
+    add_test(NAME contour.upstream-known-regression
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_upstream_regression.py"
+            "$<TARGET_FILE:contour_upstream_tests>"
+            "${CMAKE_CURRENT_BINARY_DIR}/upstream-known-regression.xml")
+    set_tests_properties(contour.upstream-known-regression PROPERTIES
+        TIMEOUT 150 LABELS "known-limitations;upstream")
     add_test(NAME contour.model-to-gcode
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_pipeline.py"
             "$<TARGET_FILE:contour-slice>")

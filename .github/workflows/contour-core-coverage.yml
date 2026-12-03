@@ -1,0 +1,81 @@
+name: Contour compiled FFF coverage
+
+on:
+  push:
+    paths:
+      - engine/**
+      - rust/**
+      - src/**
+      - tests/libslic3r/**
+      - tests/test_utils.hpp
+      - tests/data/**
+      - tests/catch2/**
+      - cmake/**
+      - version.inc
+      - .github/workflows/contour-core-coverage.yml
+  pull_request:
+    paths:
+      - engine/**
+      - rust/**
+      - src/**
+      - tests/libslic3r/**
+      - tests/test_utils.hpp
+      - tests/data/**
+      - tests/catch2/**
+      - cmake/**
+      - version.inc
+      - .github/workflows/contour-core-coverage.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build isolated coverage dependencies
+        run: docker build --quiet -f engine/slicer/Containerfile -t contour-slicer-dev .
+      - name: Measure compiled FFF code, including unexecuted files
+        run: |
+          mkdir -p build/core-coverage
+          docker run --rm --network none \
+            -v "$PWD:/src:ro" -v "$PWD/build/core-coverage:/build" \
+            contour-slicer-dev sh -c \
+            'cmake -S /src/engine -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+               -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" \
+               -DCONTOUR_BUILD_SLICER=ON -DCONTOUR_ENABLE_COVERAGE=ON \
+               > /build/configure.log 2>&1 &&
+             cmake --build /build --parallel 2 > /build/build.log 2>&1 &&
+             ctest --test-dir /build --output-on-failure --output-junit results.xml &&
+             export CONTOUR_ENGINE_LIB_DIR=/build/slicer &&
+             export LD_LIBRARY_PATH=/build/slicer &&
+             export CARGO_TARGET_DIR=/build/rust-target &&
+             cargo test --manifest-path /src/rust/contour-engine/Cargo.toml \
+               --offline --locked > /build/rust-tests.log 2>&1 &&
+             cargo build --manifest-path /src/rust/contour-engine/Cargo.toml \
+               --offline --locked --example slice >> /build/rust-tests.log 2>&1 &&
+             python3 /src/engine/slicer/test_pipeline.py /build/rust-target/debug/examples/slice \
+               >> /build/rust-tests.log 2>&1 &&
+             python3 /src/engine/coverage/report.py --root /src --build /build \
+               --output /build/report > /build/report.log 2>&1'
+      - name: Publish scoped coverage summary
+        if: always()
+        run: |
+          if test -f build/core-coverage/report/summary.md; then
+            cat build/core-coverage/report/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: compiled-fff-coverage
+          path: |
+            build/core-coverage/report/
+            build/core-coverage/*.log
+            build/core-coverage/results.xml
+            build/core-coverage/compile_commands.json
+            build/core-coverage/slicer/upstream-known-regression.xml
+            build/core-coverage/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

@@ -2,7 +2,7 @@ FROM docker.io/library/ubuntu:24.04
 
 RUN apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        build-essential cmake ninja-build python3 cargo rustfmt rust-clippy gcovr \
+        build-essential cmake ninja-build python3 python3-venv cargo rustfmt rust-clippy \
         libboost-system-dev libboost-filesystem-dev libboost-thread-dev \
         libboost-log-dev libboost-locale-dev libboost-regex-dev libboost-iostreams-dev \
         libeigen3-dev libtbb-dev libcgal-dev libcereal-dev libnlopt-cxx-dev \
@@ -11,5 +11,10 @@ RUN apt-get update -qq && \
         libassimp-dev libocct-data-exchange-dev libocct-visualization-dev \
         libfreetype-dev libfontconfig-dev nlohmann-json3-dev && \
     apt-get clean
+
+RUN python3 -m venv /opt/gcovr && \
+    /opt/gcovr/bin/pip install --no-cache-dir gcovr==8.9
+
+ENV PATH="/opt/gcovr/bin:${PATH}"
 
 WORKDIR /src

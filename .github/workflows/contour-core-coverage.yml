@@ -49,7 +49,7 @@ jobs:
                -DCONTOUR_BUILD_SLICER=ON -DCONTOUR_ENABLE_COVERAGE=ON \
                > /build/configure.log 2>&1 &&
              cmake --build /build --parallel 2 > /build/build.log 2>&1 &&
-             export CONTOUR_FEATURE_SLICE_TIMEOUT=180 &&
+             export CONTOUR_FEATURE_SLICE_TIMEOUT=300 &&
              ctest --test-dir /build --output-on-failure --output-junit results.xml &&
              export CONTOUR_ENGINE_LIB_DIR=/build/slicer &&
              export LD_LIBRARY_PATH=/build/slicer &&

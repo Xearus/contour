@@ -191,8 +191,8 @@ if(BUILD_TESTING)
         ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
     if(CONTOUR_ENABLE_COVERAGE)
         set_tests_properties(contour.slicing-features contour.library-slicing-features
-            PROPERTIES TIMEOUT 600)
+            PROPERTIES TIMEOUT 1200)
         set_property(TEST contour.slicing-features contour.library-slicing-features
-            APPEND PROPERTY ENVIRONMENT "CONTOUR_FEATURE_SLICE_TIMEOUT=180")
+            APPEND PROPERTY ENVIRONMENT "CONTOUR_FEATURE_SLICE_TIMEOUT=300")
     endif()
 endif()

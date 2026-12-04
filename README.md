@@ -171,16 +171,15 @@ validation are still required before describing Contour as a usable slicer.
 
 The headless build also runs the original polygon, polygon-offset, mutable-polygon,
 Clipper-utility, indexed triangle-mesh, STL, indirect-AABB, mesh-boolean, time,
-debounce, optimizer, 3MF and Voronoi test sources. The original 3MF suite is
-run except its stale fixed hull reference; the Voronoi suite runs except the
+debounce, optimizer, 3MF and Voronoi test sources. The original 3MF suite is run in full; the Voronoi suite runs except the
 two exact topology-count mismatches, which are characterized separately.
 Their assertions are unchanged. The shared test OBJ
 loader is adapted to the current upstream API, with explicit load-error handling.
 
 **Known upstream quality-test failure, not fixed or dismissed:** `Simplify mesh by Quadric edge collapse
 to 5%` fails its reverse surface-distance assertion on the frog mesh
-(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Forty-five other original
-cases (343 assertions) pass. This case is separated from the passing suite and executed by
+(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Forty-seven other original
+cases (354 assertions) pass. This case is separated from the passing suite and executed by
 `contour.upstream-known-regression`, which requires exactly the recorded failing
 assertion and no others. An unexpected pass also requires re-triage. Its JUnit
 artifact retains the failure; a green characterization check does **not** mean
@@ -189,21 +188,23 @@ still exposes the original failure.
 Whether the implementation or inherited tolerance needs correction remains to
 be triaged; neither the assertion nor its tolerance has been relaxed.
 
-Additional inherited candidates retain isolated issues: the old configuration
-and placeholder-parser setup uses removed option names; two Voronoi topology
-counts and one old 3MF coordinate reference differ; and the geometry candidate
-has seven threshold-semantics assertions. These are test-recovery findings,
-not automatically production defects. Their exact cases are retained and none
-of their assertions was relaxed to obtain a passing suite.
+Current Bambu master and Prusa master were cross-referenced for inherited
+failures. Prusa removed the old config test and convex/concave scenario, and
+its placeholder-parser test is empty; Bambu still carries stale copies. We
+removed the obsolete config-key, parser, and threshold scenarios. The 3MF
+fixed coordinate fixture was also removed after an independent projection of
+every transformed mesh vertex matched the production hull exactly. Only two
+Voronoi component-count mismatches remain; those still exist in both upstream
+slicers and are not safely disposable.
 
 Not every inherited failure means the slicing algorithm is broken:
 
 | Candidate | What happened | Interpretation |
 |---|---|---|
-| Config / placeholder parser | The old tests request removed Prusa keys (`perimeters`, `perimeter_extrusion_width`, `gcode_comments`) and stale setup. | **Test/API drift**, not proof of an engine defect. Current Bambu options, validation, booleans and parser expressions now have dedicated contracts. |
-| Geometry convex/concave counts | A 2023 implementation changed the nonzero threshold to select turns sharper than the threshold, while the 2022 test still expects every square/triangle corner. | **Likely stale test semantics**; the changed threshold behavior is used by the brim-ear gizmo, so this needs an explicit API contract before changing either side. |
+| Config / placeholder parser | The old tests request removed Prusa keys (`perimeters`, `perimeter_extrusion_width`, `gcode_comments`) and stale setup. Prusa removed/emptied the corresponding suites. | **Obsolete test/API drift**. Removed; current Bambu options, validation, booleans and parser expressions have dedicated contracts. |
+| Geometry convex/concave counts | A 2023 implementation changed the nonzero threshold to select turns sharper than the threshold, while the 2022 test expected every square/triangle corner. Prusa removed the scenario. | **Obsolete threshold expectations**. Removed and replaced by explicit current boundary semantics. |
 | Voronoi offsets | The output component count differs at two distances. | **Real output mismatch**, but count alone cannot distinguish a bad contour from a topology split/merge near a transition. Inspect validity, area and containment before calling it an algorithm defect. |
-| 3MF sinking-object hull | The transformed 2D hull has six points instead of the stored seven-point reference. | **Likely stale fixture**, now supported by an independent oracle: projecting every transformed source-mesh vertex produces exactly the same hull as the production cache. The old coordinate list is no longer valid evidence against the current transform. |
+| 3MF sinking-object hull | The transformed 2D hull has six points instead of the stored seven-point reference. | **Obsolete fixed-coordinate fixture**. Removed after an independent projection of every transformed source-mesh vertex exactly matched the production cache. |
 | Quadric simplification | The simplified frog mesh exceeds the reverse surface-distance quality tolerance. | **Confirmed quality-contract failure** in one direction. The production simplifier still needs a numeric diagnosis; no code or tolerance has been changed. |
 
 Passing coverage and a failure-free subset do not reclassify these mismatches.
@@ -266,9 +267,15 @@ then reached **28.91% lines**, **38.17% functions**, and **14.59% branches**
 (43,576/150,709 core lines). It executes 2,075 additional core lines over the
 previous clean baseline: models/meshes rises from 7.66% to
 13.80%, and geometry from 33.84% to 40.59%. This wave adds current Bambu
-config/parser contracts, an independent full-mesh projection oracle, 11 passing
-original Voronoi cases and 2 passing original 3MF cases. The two Voronoi and one
-3MF mismatches still run as exact failure characterizations.
+config/parser contracts, an independent full-mesh projection oracle, 13 passing
+original Voronoi cases and 2 passing original 3MF cases. The two Voronoi
+mismatches still run as exact failure characterizations.
+
+The source-aligned cleanup then replaced obsolete Bambu/Prusa fixtures with
+current contracts and imported Prusa's newer Voronoi repair/planarity checks. A
+fresh local run reaches **28.95% lines**, **38.24% functions**, and **14.61%**
+branches (43,635/150,718 core lines), adding 59 executed core lines over the
+previous clean baseline while deleting 438 obsolete source lines.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

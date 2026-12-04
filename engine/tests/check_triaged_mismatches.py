@@ -6,12 +6,10 @@ import xml.etree.ElementTree as ET
 
 
 SPECS = (
-    ("3mf-hull", 0, "Scenario: 2D convex hull of sinking object",
-     "res", "test_3mf.cpp:132"),
-    ("voronoi-in", 1, "Voronoi offset",
-     "offsetted_polygons_in.size() == ot.num_inner", "test_voronoi.cpp:1390"),
-    ("voronoi-out", 1, "Voronoi offset with edge collapse",
-     "offsetted_polygons_out.size() == ot.num_outer", "test_voronoi.cpp:1771"),
+    ("voronoi-in", 0, "Voronoi offset",
+     "offsetted_polygons_in.size() == ot.num_inner", "test_voronoi.cpp:1391"),
+    ("voronoi-out", 0, "Voronoi offset with edge collapse",
+     "offsetted_polygons_out.size() == ot.num_outer", "test_voronoi.cpp:1772"),
 )
 
 
@@ -32,11 +30,10 @@ def matches_failure(returncode, report, spec):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("format_tests", type=Path)
     parser.add_argument("voronoi_tests", type=Path)
     parser.add_argument("reports", type=Path)
     arguments = parser.parse_args()
-    executables = (arguments.format_tests, arguments.voronoi_tests)
+    executables = (arguments.voronoi_tests,)
     arguments.reports.mkdir(parents=True, exist_ok=True)
     for spec in SPECS:
         executable = executables[spec[1]]

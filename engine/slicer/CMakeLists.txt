@@ -125,8 +125,7 @@ if(BUILD_TESTING)
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
         TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
     target_link_libraries(contour_upstream_3mf_tests PRIVATE libslic3r)
-    add_test(NAME contour.upstream-3mf COMMAND contour_upstream_3mf_tests
-        "Scenario: Reading 3mf file,Scenario: Export+Import geometry to/from 3mf file cycle")
+    add_test(NAME contour.upstream-3mf COMMAND contour_upstream_3mf_tests)
     set_tests_properties(contour.upstream-3mf PROPERTIES TIMEOUT 120 LABELS "format;upstream")
     add_executable(contour_upstream_voronoi_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
@@ -137,13 +136,12 @@ if(BUILD_TESTING)
         TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
     target_link_libraries(contour_upstream_voronoi_tests PRIVATE libslic3r)
     add_test(NAME contour.upstream-voronoi COMMAND contour_upstream_voronoi_tests
-        "Voronoi missing edges - points 12067,Voronoi missing edges - Alessandro gapfill 12707,Voronoi weirdness,Voronoi division by zero 12903,Voronoi offset 5,Voronoi skeleton,Voronoi missing vertex 1,Voronoi missing vertex 2,Voronoi missing vertex 3,Duplicate Voronoi vertices,Intersecting Voronoi edges")
+        "Voronoi missing edges - points 12067,Voronoi missing edges - Alessandro gapfill 12707,Voronoi weirdness,Voronoi division by zero 12903,Voronoi offset 5,Voronoi skeleton,Voronoi missing vertex 1,Voronoi missing vertex 2,Voronoi missing vertex 3,Voronoi missing vertex 4,Duplicate Voronoi vertices,Intersecting Voronoi edges,Non-planar voronoi diagram")
     set_tests_properties(contour.upstream-voronoi PROPERTIES
         TIMEOUT 180 LABELS "geometry;upstream;voronoi")
     add_test(NAME contour.triaged-geometry-mismatches
         COMMAND "${Python3_EXECUTABLE}"
             "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_triaged_mismatches.py"
-            "$<TARGET_FILE:contour_upstream_3mf_tests>"
             "$<TARGET_FILE:contour_upstream_voronoi_tests>"
             "${CMAKE_CURRENT_BINARY_DIR}/triaged-mismatches")
     set_tests_properties(contour.triaged-geometry-mismatches PROPERTIES

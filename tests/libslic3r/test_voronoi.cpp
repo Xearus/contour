@@ -7,6 +7,7 @@
 #include <libslic3r/Geometry.hpp>
 
 #include <libslic3r/Geometry/VoronoiOffset.hpp>
+#include <libslic3r/Geometry/VoronoiUtilsCgal.hpp>
 #include <libslic3r/Geometry/VoronoiVisualUtils.hpp>
 
 #include <numeric>
@@ -1971,7 +1972,7 @@ TEST_CASE("Voronoi missing vertex 1", "[VoronoiMissingVertex1]")
     dump_voronoi_to_svg(debug_out_path("voronoi-missing-vertex1-out.svg").c_str(), vd, Points(), lines);
 #endif
 
-//    REQUIRE(!has_missing_voronoi_vertices({poly}, vd));
+    REQUIRE(vd.is_valid());
 }
 
 // This case is composed of two square polygons (contour and hole), and again one of the edges is divided into two parts by a
@@ -2011,7 +2012,7 @@ TEST_CASE("Voronoi missing vertex 2", "[VoronoiMissingVertex2]")
     dump_voronoi_to_svg(debug_out_path("voronoi-missing-vertex2-out.svg").c_str(), vd, Points(), lines);
 #endif
 
-//    REQUIRE(!has_missing_voronoi_vertices(poly, vd));
+    REQUIRE(vd.is_valid());
 }
 
 // This case is composed of two polygons, and again one of the edges is divided into two parts by a point that lies on this edge,
@@ -2052,7 +2053,47 @@ TEST_CASE("Voronoi missing vertex 3", "[VoronoiMissingVertex3]")
     dump_voronoi_to_svg(debug_out_path("voronoi-missing-vertex3-out.svg").c_str(), vd, Points(), lines);
 #endif
 
-//    REQUIRE(!has_missing_voronoi_vertices(poly, vd));
+    REQUIRE(vd.is_valid());
+}
+
+TEST_CASE("Voronoi missing vertex 4", "[VoronoiMissingVertex4]")
+{
+    Polygon polygon_1 = {
+        Point(27000000, -18900000),
+        Point(27000000, 20000000),
+        Point(19000000, 20000000),
+        Point(19000000, 19299999),
+        Point(26000000, -18000000),
+        Point(-19000000, -18000000),
+        Point(-27000000, 19300000),
+        Point(-19000000, 19300000),
+        Point(-19000000, 20000000),
+        Point(-28000000, 20000000),
+        Point(-20000000, -18900000),
+    };
+    Polygon polygon_2 = {
+        Point(27000000, -18900000),
+        Point(27000000, 20000000),
+        Point(19000000, 20000000),
+        Point(19000000, 19299999),
+        Point(19000000, -18000000),
+        Point(-19000000, -18000000),
+        Point(-27000000, 19300000),
+        Point(-19000000, 19300000),
+        Point(-19000000, 20000000),
+        Point(-28000000, 20000000),
+        Point(-20000000, -18900000),
+    };
+
+    VD vd_1;
+    VD vd_2;
+    Lines lines_1 = to_lines(polygon_1);
+    Lines lines_2 = to_lines(polygon_2);
+    vd_1.construct_voronoi(lines_1.begin(), lines_1.end());
+    vd_2.construct_voronoi(lines_2.begin(), lines_2.end());
+
+    REQUIRE(vd_1.is_valid());
+    REQUIRE(vd_2.is_valid());
 }
 
 // In this case, the Voronoi vertex (146873, -146873) is included twice.
@@ -2094,7 +2135,7 @@ TEST_CASE("Duplicate Voronoi vertices", "[Voronoi]")
         return std::unique(vertices.begin(), vertices.end()) != vertices.end();
     };
 
-//    REQUIRE(!has_duplicate_vertices(vd));
+    REQUIRE(vd.is_valid());
 }
 
 // In this case, there are three very close Voronoi vertices like in the previous test case after rotation. There is also one
@@ -2156,5 +2197,29 @@ TEST_CASE("Intersecting Voronoi edges", "[Voronoi]")
         return false;
     };
 
-//    REQUIRE(!has_intersecting_edges(poly, vd));
+    REQUIRE(vd.is_valid());
+}
+
+TEST_CASE("Non-planar voronoi diagram", "[VoronoiNonPlanar]")
+{
+    Polygon poly {
+        { 5500000, -42000000},
+        { 8000000, -17000000},
+        { 8000000,  40000000},
+        { 7500000,  40000000},
+        { 7500000, -18000000},
+        { 6000001, -18000000},
+        { 6000000,  40000000},
+        { 5500000,  40000000},
+    };
+
+    REQUIRE(poly.area() > 0.);
+    REQUIRE(intersecting_edges({poly}).empty());
+
+    VD vd;
+    Lines lines = to_lines(poly);
+    vd.construct_voronoi(lines.begin(), lines.end());
+
+    REQUIRE(Geometry::VoronoiUtilsCgal::is_voronoi_diagram_planar_intersection(vd));
+    REQUIRE(vd.get_state() == VD::State::REPAIR_SUCCESSFUL);
 }

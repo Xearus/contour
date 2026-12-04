@@ -49,3 +49,18 @@ TEST_CASE("Placeholder parser reads current Bambu option names", "[PlaceholderPa
     REQUIRE(parser.process("{selected_wall + 1}") == "3");
     REQUIRE(parser.process("{enable_support}") == "true");
 }
+
+TEST_CASE("Current config setters preserve Bambu option types", "[Config][Current]")
+{
+    DynamicPrintConfig config = current_defaults();
+
+    REQUIRE_THROWS_AS(config.set("enable_support", "not-a-bool"), BadOptionTypeException);
+    REQUIRE_THROWS_AS(config.set("wall_loops", 2.5), BadOptionTypeException);
+    REQUIRE_THROWS_AS(config.set("unknown_contour_option", true), UnknownOptionException);
+
+    REQUIRE_NOTHROW(config.set_deserialize_strict("outer_wall_speed", "12.5"));
+    REQUIRE(config.option<ConfigOptionFloats>("outer_wall_speed")->get_at(0) ==
+            Approx(12.5));
+    REQUIRE_NOTHROW(config.set("machine_start_gcode", "G28\n"));
+    REQUIRE(config.option<ConfigOptionString>("machine_start_gcode")->value == "G28\n");
+}

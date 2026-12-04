@@ -43,11 +43,11 @@
     },
     {
       "path": "tests/libslic3r/test_3mf.cpp",
-      "reason": "Use a writable temporary output and the current ModelInstance rotation API without changing assertions."
+      "reason": "Use a writable temporary output without changing assertions."
     },
     {
       "path": "tests/libslic3r/test_voronoi.cpp",
-      "reason": "Construct through the current Geometry::VoronoiDiagram wrapper, which includes missing-vertex repair handling, without changing assertions."
+      "reason": "Construct through the current Geometry::VoronoiDiagram wrapper, which includes missing-vertex repair handling, and port Prusa's validity/planarity regressions without changing the retained Bambu expectations."
     }
   ],
   "recovered_test_sources": [
@@ -62,7 +62,7 @@
     "tests/libslic3r/test_timeutils.cpp",
     "tests/libslic3r/test_debounce.cpp",
     "tests/libslic3r/test_optimizers.cpp",
-    "tests/libslic3r/test_3mf.cpp (except isolated fixed hull reference)",
+    "tests/libslic3r/test_3mf.cpp",
     "tests/libslic3r/test_voronoi.cpp (except two isolated topology-count cases)"
   ],
   "known_quality_regressions": [
@@ -75,36 +75,39 @@
   ],
   "unintegrated_test_candidates": [
     {
-      "source": "tests/libslic3r/test_config.cpp",
-      "classification": "obsolete-test-api",
-      "status": "Not an established engine failure. Legacy Prusa option names perimeter_extrusion_width, perimeters and gcode_comments no longer exist in the Bambu config. The first unknown-option exception prevents later assertions, and the candidate run eventually exits 139; no exact crash line is established. Current Bambu config access and validation are covered by engine/tests/current_config.cpp."
-    },
-    {
       "source": "tests/libslic3r/test_voronoi.cpp",
       "case": "polygon Voronoi offsets",
       "classification": "behavior-mismatch-unresolved",
-      "status": "Two original offset-count assertions fail. At line 1390 scale_(0.5) returns 1 inner polygon versus expected 2; at line 1771 scale_(0.2) returns 3 outer polygons versus expected 2."
-    },
-    {
-      "source": "tests/libslic3r/test_3mf.cpp",
-      "case": "2D convex hull of sinking object",
-      "classification": "stale-fixture-likely",
-      "status": "The old fixed-coordinate REQUIRE at line 132 sees six points instead of seven. A new independent oracle projects every transformed source vertex and exactly matches the production hull, so the cached-hull fast path is internally correct; the inherited coordinate list no longer describes this model/transform."
+      "status": "Two original offset-count assertions fail in both current Bambu and Prusa sources. At line 1391 scale_(0.5) returns 1 inner polygon versus expected 2; at line 1772 scale_(0.2) returns 3 outer polygons versus expected 2."
     },
     {
       "source": "tests/libslic3r/test_geometry.cpp",
-      "case": "Polygon convex/concave detection",
-      "classification": "stale-threshold-semantics-likely",
-      "status": "Seven original assertions fail; implementation versus inherited expectations remains untriaged.",
-      "failing_lines": [386, 390, 403, 415, 427, 440, 457]
+      "classification": "obsolete-threshold-scenario-removed",
+      "status": "The removed scenario used 120-degree/240-degree thresholds that conflict with the current turn-sharpness API. Prusa removed the scenario; the Contour current-API contract covers default and boundary behavior."
+    }
+  ],
+  "removed_obsolete_tests": [
+    {
+      "source": "tests/libslic3r/test_config.cpp",
+      "reason": "Removed Prusa key-based validation/accessor scenarios. Bambu no longer defines perimeter_extrusion_width, perimeters or gcode_comments; Prusa no longer carries this config test file."
     },
     {
       "source": "tests/libslic3r/test_placeholder_parser.cpp",
-      "case": "Placeholder parser scripting",
-      "classification": "obsolete-test-api",
-      "status": "Not an established parser-algorithm failure. Its Prusa-era config names and defaults do not initialize a current Bambu config; the candidate exits 139 and no exact crash line is established. Current Bambu option substitution, booleans and expressions are covered by engine/tests/current_config.cpp."
+      "reason": "Removed as a Prusa-era suite. Prusa now carries only an empty integration placeholder and Bambu's retained assertions depend on removed option names; current Bambu parser behavior is covered separately."
+    },
+    {
+      "source": "tests/libslic3r/test_geometry.cpp",
+      "reason": "Removed the 2022 convex/concave threshold scenario. Prusa removed it; Bambu's 2023 threshold implementation defines different turn-sharpness semantics now covered by a boundary contract."
+    },
+    {
+      "source": "tests/libslic3r/test_3mf.cpp",
+      "reason": "Removed the fixed seven-point hull reference after an independent full-mesh projection exactly matched the six-point production hull. The same stale reference remains inherited in upstreams, but it is not a useful oracle for this transform."
     }
   ],
+  "cross_references": {
+    "bambu_master": "2273faba1db5df289d62bb06884547c632bb9768",
+    "prusa_master": "a765244dc9b12d8c2c9927596cf2a393bf67ff04"
+  },
   "full_slicing_pipeline_verified": false,
   "model_to_gcode_contract_scope": "synthetic STL boxes, layer-height overrides and CLI error handling; not full slicing correctness",
   "printer_output_verified": false

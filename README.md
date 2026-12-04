@@ -171,14 +171,16 @@ validation are still required before describing Contour as a usable slicer.
 
 The headless build also runs the original polygon, polygon-offset, mutable-polygon,
 Clipper-utility, indexed triangle-mesh, STL, indirect-AABB, mesh-boolean, time,
-debounce and optimizer test sources.
+debounce, optimizer, 3MF and Voronoi test sources. The original 3MF suite is
+run except its stale fixed hull reference; the Voronoi suite runs except the
+two exact topology-count mismatches, which are characterized separately.
 Their assertions are unchanged. The shared test OBJ
 loader is adapted to the current upstream API, with explicit load-error handling.
 
 **Known upstream quality-test failure, not fixed or dismissed:** `Simplify mesh by Quadric edge collapse
 to 5%` fails its reverse surface-distance assertion on the frog mesh
-(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Thirty-two other original
-cases (318 assertions) pass. This case is separated from the passing suite and executed by
+(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Forty-five other original
+cases (343 assertions) pass. This case is separated from the passing suite and executed by
 `contour.upstream-known-regression`, which requires exactly the recorded failing
 assertion and no others. An unexpected pass also requires re-triage. Its JUnit
 artifact retains the failure; a green characterization check does **not** mean
@@ -187,12 +189,26 @@ still exposes the original failure.
 Whether the implementation or inherited tolerance needs correction remains to
 be triaged; neither the assertion nor its tolerance has been relaxed.
 
-Additional inherited test candidates are not yet integrated: configuration
-initialization, Voronoi and 3MF expose unresolved behavior mismatches; the
-geometry candidate has seven failing assertions and the placeholder-parser
-candidate crashes. These are unresolved test-recovery findings, not validated
-features or established production defects. They need separate compatibility/
-behavior triage; none of their assertions was relaxed to obtain a passing suite.
+Additional inherited candidates retain isolated issues: the old configuration
+and placeholder-parser setup uses removed option names; two Voronoi topology
+counts and one old 3MF coordinate reference differ; and the geometry candidate
+has seven threshold-semantics assertions. These are test-recovery findings,
+not automatically production defects. Their exact cases are retained and none
+of their assertions was relaxed to obtain a passing suite.
+
+Not every inherited failure means the slicing algorithm is broken:
+
+| Candidate | What happened | Interpretation |
+|---|---|---|
+| Config / placeholder parser | The old tests request removed Prusa keys (`perimeters`, `perimeter_extrusion_width`, `gcode_comments`) and stale setup. | **Test/API drift**, not proof of an engine defect. Current Bambu options, validation, booleans and parser expressions now have dedicated contracts. |
+| Geometry convex/concave counts | A 2023 implementation changed the nonzero threshold to select turns sharper than the threshold, while the 2022 test still expects every square/triangle corner. | **Likely stale test semantics**; the changed threshold behavior is used by the brim-ear gizmo, so this needs an explicit API contract before changing either side. |
+| Voronoi offsets | The output component count differs at two distances. | **Real output mismatch**, but count alone cannot distinguish a bad contour from a topology split/merge near a transition. Inspect validity, area and containment before calling it an algorithm defect. |
+| 3MF sinking-object hull | The transformed 2D hull has six points instead of the stored seven-point reference. | **Likely stale fixture**, now supported by an independent oracle: projecting every transformed source-mesh vertex produces exactly the same hull as the production cache. The old coordinate list is no longer valid evidence against the current transform. |
+| Quadric simplification | The simplified frog mesh exceeds the reverse surface-distance quality tolerance. | **Confirmed quality-contract failure** in one direction. The production simplifier still needs a numeric diagnosis; no code or tolerance has been changed. |
+
+Passing coverage and a failure-free subset do not reclassify these mismatches.
+They remain explicit until an independent geometry/config oracle separates
+stale expectations from real defects.
 
 End-to-end feature contracts now also compare tree support, an inner brim,
 disconnected islands, a ring with a nested island, and top-surface ironing
@@ -244,6 +260,14 @@ Relative to the first expanded baseline, this executes 4,536 additional core
 lines: supports/adhesion rises from 16.65% to 37.72%, extrusion/fill from 37.39%
 to 40.10%, and geometry from 31.42% to 33.84%. Header instantiations exercised
 by the recovered tests expand the denominator; zero-hit files remain included.
+
+A fresh triage wave then reached **28.91% lines**, **38.17% functions**, and
+**14.59% branches** (43,573/150,709 core lines). It executes 2,072 additional
+core lines over the previous clean baseline: models/meshes rises from 7.66% to
+13.80%, and geometry from 33.84% to 40.59%. This wave adds current Bambu
+config/parser contracts, an independent full-mesh projection oracle, 11 passing
+original Voronoi cases and 2 passing original 3MF cases. The two Voronoi and one
+3MF mismatches still run as exact failure characterizations.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

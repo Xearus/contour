@@ -82,6 +82,20 @@ add_executable(contour-slice main.cpp)
 target_link_libraries(contour-slice PRIVATE contour_engine contour_instrumentation)
 
 if(BUILD_TESTING)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_executable(contour_current_config_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_config.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_geometry.cpp")
+    target_include_directories(contour_current_config_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_config_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_current_config_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-config COMMAND contour_current_config_tests)
+    set_tests_properties(contour.current-config PROPERTIES
+        TIMEOUT 60 LABELS "configuration;current-api")
+
     add_executable(contour_upstream_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_polygon.cpp"
@@ -103,6 +117,37 @@ if(BUILD_TESTING)
     add_test(NAME contour.upstream-algorithms COMMAND contour_upstream_tests
         "~Simplify mesh by Quadric edge collapse to 5%")
     set_tests_properties(contour.upstream-algorithms PROPERTIES TIMEOUT 180 LABELS "geometry;upstream")
+    add_executable(contour_upstream_3mf_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_3mf.cpp")
+    target_include_directories(contour_upstream_3mf_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_upstream_3mf_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_upstream_3mf_tests PRIVATE libslic3r)
+    add_test(NAME contour.upstream-3mf COMMAND contour_upstream_3mf_tests
+        "Scenario: Reading 3mf file,Scenario: Export+Import geometry to/from 3mf file cycle")
+    set_tests_properties(contour.upstream-3mf PROPERTIES TIMEOUT 120 LABELS "format;upstream")
+    add_executable(contour_upstream_voronoi_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_voronoi.cpp")
+    target_include_directories(contour_upstream_voronoi_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_upstream_voronoi_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_upstream_voronoi_tests PRIVATE libslic3r)
+    add_test(NAME contour.upstream-voronoi COMMAND contour_upstream_voronoi_tests
+        "Voronoi missing edges - points 12067,Voronoi missing edges - Alessandro gapfill 12707,Voronoi weirdness,Voronoi division by zero 12903,Voronoi offset 5,Voronoi skeleton,Voronoi missing vertex 1,Voronoi missing vertex 2,Voronoi missing vertex 3,Duplicate Voronoi vertices,Intersecting Voronoi edges")
+    set_tests_properties(contour.upstream-voronoi PROPERTIES
+        TIMEOUT 180 LABELS "geometry;upstream;voronoi")
+    add_test(NAME contour.triaged-geometry-mismatches
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_triaged_mismatches.py"
+            "$<TARGET_FILE:contour_upstream_3mf_tests>"
+            "$<TARGET_FILE:contour_upstream_voronoi_tests>"
+            "${CMAKE_CURRENT_BINARY_DIR}/triaged-mismatches")
+    set_tests_properties(contour.triaged-geometry-mismatches PROPERTIES
+        TIMEOUT 120 LABELS "known-limitations;geometry;upstream")
     # Expose missing initialization instead of relying on zeroed stack pages.
     include(CheckCXXCompilerFlag)
     check_cxx_compiler_flag("-ftrivial-auto-var-init=pattern" CONTOUR_HAS_PATTERN_INIT)
@@ -115,7 +160,6 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_BINARY_DIR}/missing-c-api-model.stl"
         "${CMAKE_CURRENT_BINARY_DIR}/unused-c-api-output.gcode")
     set_tests_properties(contour.c-api PROPERTIES TIMEOUT 60 LABELS "pipeline;api")
-    find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME contour.reliability-tools COMMAND "${Python3_EXECUTABLE}"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/test_reliability_tools.py")
     add_test(NAME contour.upstream-known-regression

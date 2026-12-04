@@ -80,5 +80,6 @@ jobs:
             build/core-coverage/results.xml
             build/core-coverage/compile_commands.json
             build/core-coverage/slicer/upstream-known-regression.xml
+            build/core-coverage/slicer/triaged-mismatches/*.xml
             build/core-coverage/Testing/Temporary/LastTest.log
           if-no-files-found: ignore

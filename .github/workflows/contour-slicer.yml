@@ -77,4 +77,5 @@ jobs:
             build/contour-slicer/runtime-libraries.txt
             build/contour-slicer/Testing/Temporary/LastTest.log
             build/contour-slicer/slicer/upstream-known-regression.xml
+            build/contour-slicer/slicer/triaged-mismatches/*.xml
           if-no-files-found: ignore

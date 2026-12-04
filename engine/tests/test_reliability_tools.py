@@ -15,6 +15,7 @@ def load(name, path):
 
 coverage = load("coverage_report", ENGINE / "coverage/report.py")
 regression = load("known_regression", ENGINE / "tests/check_upstream_regression.py")
+triage = load("triaged_mismatches", ENGINE / "tests/check_triaged_mismatches.py")
 fixtures = load("reference_import", ENGINE / "fixtures/import_reference.py")
 
 
@@ -64,6 +65,16 @@ class KnownRegressionTests(unittest.TestCase):
             1, self.report().replace(regression.EXPRESSION, "different assertion")))
         self.assertFalse(regression.matches_known_failure(
             1, "<testsuites><testsuite><testcase/></testsuite></testsuites>"))
+
+    def test_triaged_mismatch_requires_exact_source_and_expression(self):
+        spec = triage.SPECS[0]
+        report = (
+            '<testsuites><testsuite><testcase name="' + spec[2] + '">'
+            '<failure message="' + spec[3] + '">'
+            + spec[4] + '</failure></testcase></testsuite></testsuites>')
+        self.assertTrue(triage.matches_failure(1, report, spec))
+        self.assertFalse(triage.matches_failure(
+            1, report.replace(spec[4], "different.cpp:1"), spec))
 
 
 class FixtureTests(unittest.TestCase):

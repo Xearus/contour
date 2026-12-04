@@ -51,7 +51,9 @@ SCENARIO("Export+Import geometry to/from 3mf file cycle", "[3mf]") {
 
         WHEN("model is saved+loaded to/from 3mf file") {
             // save the model to 3mf file
-            std::string test_file = std::string(TEST_DATA_DIR) + "/test_3mf/prusa.3mf";
+            std::string test_file =
+                (boost::filesystem::temp_directory_path() /
+                 boost::filesystem::unique_path("contour-prusa-%%%%-%%%%.3mf")).string();
             store_3mf(test_file.c_str(), &src_model, nullptr, false);
 
             // load back the model from the 3mf file
@@ -94,7 +96,9 @@ SCENARIO("2D convex hull of sinking object", "[3mf]") {
 
             // set instance's attitude so that it is rotated, scaled and sinking
             ModelInstance* instance = object->instances.front();
-            instance->set_rotation(X, -M_PI / 4.0);
+            Vec3d rotation = instance->get_rotation();
+            rotation(X) = -M_PI / 4.0;
+            instance->set_rotation(rotation);
             instance->set_offset(Vec3d::Zero());
             instance->set_scaling_factor({ 2.0, 2.0, 2.0 });
 

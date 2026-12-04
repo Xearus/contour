@@ -237,13 +237,13 @@ test-instantiated header code expands the line denominator from 150,343 to
 150,382; uncovered files remain included. These are execution measurements,
 not correctness percentages.
 
-A subsequent full local GCC/gcovr 8.9 run, covering the expanded feature and
-upstream suites, reached **27.54% lines**, **36.22% functions**, and **13.81%**
-branches (41,500/150,701 core lines). Relative to the first expanded baseline,
-this executes 4,535 additional core lines: supports/adhesion rises from 16.65%
-to 37.70%, extrusion/fill from 37.39% to 40.10%, and geometry from 31.42% to
-33.85%. Header instantiations exercised by the recovered tests expand the
-denominator; zero-hit files remain included.
+A subsequent clean GCC/gcovr 8.9 [CI run of `78d9785d6`](https://github.com/Xearus/contour/actions/runs/47388486294),
+covering the expanded feature and upstream suites, reached **27.54% lines**,
+**36.22% functions**, and **13.81%** branches (41,501/150,701 core lines).
+Relative to the first expanded baseline, this executes 4,536 additional core
+lines: supports/adhesion rises from 16.65% to 37.72%, extrusion/fill from 37.39%
+to 40.10%, and geometry from 31.42% to 33.84%. Header instantiations exercised
+by the recovered tests expand the denominator; zero-hit files remain included.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

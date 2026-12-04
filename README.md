@@ -272,10 +272,11 @@ original Voronoi cases and 2 passing original 3MF cases. The two Voronoi
 mismatches still run as exact failure characterizations.
 
 The source-aligned cleanup then replaced obsolete Bambu/Prusa fixtures with
-current contracts and imported Prusa's newer Voronoi repair/planarity checks. A
-fresh local run reaches **28.95% lines**, **38.24% functions**, and **14.61%**
-branches (43,635/150,718 core lines), adding 59 executed core lines over the
-previous clean baseline while deleting 438 obsolete source lines.
+current contracts and imported Prusa's newer Voronoi repair/planarity checks.
+A clean [cross-reference run](https://github.com/Xearus/contour/actions/runs/47428555329)
+reaches **28.95% lines**, **38.24% functions**, and **14.62%** branches
+(43,636/150,718 core lines), adding 60 executed core lines over the previous
+clean baseline while deleting 438 obsolete source lines.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

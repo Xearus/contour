@@ -48,7 +48,7 @@ def write_boxes(path, boxes):
 
 class FeatureTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="contour-features-", dir=".")
+        self.temporary = tempfile.TemporaryDirectory(prefix="contour-features-")
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name).resolve()
         self.model = self.directory / "input.stl"

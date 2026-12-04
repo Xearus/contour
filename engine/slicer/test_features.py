@@ -81,7 +81,8 @@ class FeatureTests(unittest.TestCase):
             environment.pop("WAYLAND_DISPLAY", None)
             result = subprocess.run(
                 [str(SLICER), str(self.model), str(output), str(profile)],
-                capture_output=True, text=True, env=environment, timeout=60)
+                capture_output=True, text=True, env=environment,
+                timeout=float(os.environ.get("CONTOUR_FEATURE_SLICE_TIMEOUT", "60")))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return self.deposition(output.read_text(encoding="utf-8"))
 

@@ -141,4 +141,10 @@ if(BUILD_TESTING)
         TIMEOUT 180 LABELS "pipeline;features"
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
+    if(CONTOUR_ENABLE_COVERAGE)
+        set_tests_properties(contour.slicing-features contour.library-slicing-features
+            PROPERTIES TIMEOUT 600)
+        set_property(TEST contour.slicing-features contour.library-slicing-features
+            APPEND PROPERTY ENVIRONMENT "CONTOUR_FEATURE_SLICE_TIMEOUT=180")
+    endif()
 endif()

@@ -41,7 +41,11 @@
   "recovered_test_sources": [
     "tests/libslic3r/test_polygon.cpp",
     "tests/libslic3r/test_clipper_offset.cpp",
-    "tests/libslic3r/test_indexed_triangle_set.cpp"
+    "tests/libslic3r/test_indexed_triangle_set.cpp",
+    "tests/libslic3r/test_mutable_polygon.cpp",
+    "tests/libslic3r/test_stl.cpp",
+    "tests/libslic3r/test_aabbindirect.cpp",
+    "tests/libslic3r/test_meshboolean.cpp"
   ],
   "known_quality_regressions": [
     {
@@ -49,6 +53,27 @@
       "source": "tests/libslic3r/test_indexed_triangle_set.cpp:282",
       "assertion": "is_similar(its, mesh.its, cfg)",
       "status": "Original reverse surface-distance assertion fails. Separately characterized by an exact JUnit failure check, not counted as validated simplification correctness."
+    }
+  ],
+  "unintegrated_test_candidates": [
+    {
+      "source": "tests/libslic3r/test_config.cpp",
+      "status": "Compile-time incompatibility: incomplete BoundingBox type at line 411."
+    },
+    {
+      "source": "tests/libslic3r/test_clipper_utils.cpp",
+      "status": "Compile-time incompatibility: ambiguous overloads."
+    },
+    {
+      "source": "tests/libslic3r/test_geometry.cpp",
+      "case": "Polygon convex/concave detection",
+      "status": "Seven original assertions fail; implementation versus inherited expectations remains untriaged.",
+      "failing_lines": [386, 390, 403, 415, 427, 440, 457]
+    },
+    {
+      "source": "tests/libslic3r/test_placeholder_parser.cpp",
+      "case": "Placeholder parser scripting",
+      "status": "Standalone candidate exits 139. Legacy configuration initialization is suspected but unconfirmed; crash location is not established."
     }
   ],
   "full_slicing_pipeline_verified": false,

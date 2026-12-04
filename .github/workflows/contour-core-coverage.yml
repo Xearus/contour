@@ -59,6 +59,8 @@ jobs:
                --offline --locked --example slice >> /build/rust-tests.log 2>&1 &&
              python3 /src/engine/slicer/test_pipeline.py /build/rust-target/debug/examples/slice \
                >> /build/rust-tests.log 2>&1 &&
+             python3 /src/engine/slicer/test_features.py /build/rust-target/debug/examples/slice \
+               >> /build/rust-tests.log 2>&1 &&
              python3 /src/engine/coverage/report.py --root /src --build /build \
                --output /build/report > /build/report.log 2>&1'
       - name: Publish scoped coverage summary

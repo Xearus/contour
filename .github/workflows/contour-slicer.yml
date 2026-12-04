@@ -64,7 +64,8 @@ jobs:
              cargo test --manifest-path /src/rust/contour-engine/Cargo.toml --offline --locked &&
              cargo build --manifest-path /src/rust/contour-engine/Cargo.toml \
                --offline --locked --example slice &&
-             python3 /src/engine/slicer/test_pipeline.py /build/rust-target/debug/examples/slice'
+             python3 /src/engine/slicer/test_pipeline.py /build/rust-target/debug/examples/slice &&
+             python3 /src/engine/slicer/test_features.py /build/rust-target/debug/examples/slice'
       - uses: actions/upload-artifact@v6
         if: always()
         with:

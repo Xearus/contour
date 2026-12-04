@@ -107,13 +107,14 @@ def main():
         commands,
         root, {item["filename"] for item in files})
     groups = summarize(files)
-    regressions = json.loads((root / "engine/upstream.json").read_text(
-        encoding="utf-8"))["known_quality_regressions"]
+    upstream = json.loads((root / "engine/upstream.json").read_text(encoding="utf-8"))
+    regressions = upstream["known_quality_regressions"]
     result = {
         "scope": "compiled headless FFF core, adapter and bundled sources; not all upstream features",
         "system_libraries_instrumented": False,
         "conditional_or_uninstantiated_code_measured": False,
         "known_quality_regressions": regressions,
+        "unintegrated_test_candidates": upstream.get("unintegrated_test_candidates", []),
         "gcovr_version": subprocess.check_output(["gcovr", "--version"], text=True).splitlines()[0],
         "subsystems": groups,
         "translation_units": inventory,
@@ -152,6 +153,7 @@ def main():
         "Inline/header function counts are gcovr counts, not a count of API features.",
         f"{len(regressions)} inherited quality-test failure(s) remain explicitly tracked,",
         "not validated behavior; see upstream-known-regression.xml and scope.json.",
+        "Unintegrated inherited test candidates and their unresolved findings are listed in scope.json.",
         "No coverage threshold is imposed on this first baseline.",
     ]
     rendered = "\n".join(lines) + "\n"

@@ -97,6 +97,13 @@ through the same contracts. They also exercise configuration changes and failure
 that must not produce or overwrite an output file. This is initial end-to-end
 evidence, not comprehensive slicing correctness or printer-safety certification.
 
+Additional synthetic feature contracts compare enabled/disabled support,
+brim and sparse infill, distinguish rectilinear from gyroid deposition, and
+check continuous spiral-vase extrusion against a planar control. Assertions
+inspect positive-extrusion paths and their geometry rather than trusting feature
+comments. These contracts run through the CLI, repeated C calls and Rust example;
+they are targeted checks, not a general G-code equivalence comparator.
+
 ## Experimental Rust API
 
 The slicing build also produces `libcontour_engine` and the C-compatible header
@@ -161,13 +168,14 @@ validation are still required before describing Contour as a usable slicer.
 
 ## Compiled FFF coverage and recovered tests
 
-The headless build also runs the original polygon, polygon-offset and indexed
-triangle-mesh test sources. Their assertions are unchanged. The shared test OBJ
+The headless build also runs the original polygon, polygon-offset, mutable-polygon,
+indexed triangle-mesh, STL, indirect-AABB and mesh-boolean test sources.
+Their assertions are unchanged. The shared test OBJ
 loader is adapted to the current upstream API, with explicit load-error handling.
 
 **Known upstream quality-test failure, not fixed or dismissed:** `Simplify mesh by Quadric edge collapse
 to 5%` fails its reverse surface-distance assertion on the frog mesh
-(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Twelve other original
+(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Nineteen other original
 cases pass. This case is separated from the passing suite and executed by
 `contour.upstream-known-regression`, which requires exactly the recorded failing
 assertion and no others. An unexpected pass also requires re-triage. Its JUnit
@@ -176,6 +184,13 @@ mesh simplification is validated. Running `contour_upstream_tests` unfiltered
 still exposes the original failure.
 Whether the implementation or inherited tolerance needs correction remains to
 be triaged; neither the assertion nor its tolerance has been relaxed.
+
+Additional inherited test candidates are not yet integrated: configuration and
+Clipper-utility sources have compile-time API incompatibilities; the geometry
+candidate has seven failing assertions and the placeholder-parser candidate
+crashes. These are unresolved test-recovery findings, not validated features
+or established production defects. They need separate compatibility/behavior
+triage; none of their assertions was relaxed to obtain a passing suite.
 
 Use a fresh build directory for each coverage baseline. In the slicing
 dependency container, configure with both `-DCONTOUR_BUILD_SLICER=ON` and

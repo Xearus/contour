@@ -86,7 +86,11 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_polygon.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_offset.cpp"
-        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_indexed_triangle_set.cpp")
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_indexed_triangle_set.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_mutable_polygon.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_stl.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_aabbindirect.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_meshboolean.cpp")
     target_include_directories(contour_upstream_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
     target_compile_definitions(contour_upstream_tests PRIVATE
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
@@ -126,5 +130,15 @@ if(BUILD_TESTING)
             --library "$<TARGET_FILE:contour_engine>")
     set_tests_properties(contour.library-model-to-gcode PROPERTIES
         TIMEOUT 180 LABELS "pipeline;api"
+        ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
+    add_test(NAME contour.slicing-features
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_features.py"
+            "$<TARGET_FILE:contour-slice>")
+    add_test(NAME contour.library-slicing-features
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_features.py"
+            --library "$<TARGET_FILE:contour_engine>")
+    set_tests_properties(contour.slicing-features contour.library-slicing-features PROPERTIES
+        TIMEOUT 180 LABELS "pipeline;features"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
 endif()

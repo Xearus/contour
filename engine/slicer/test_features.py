@@ -46,6 +46,45 @@ def write_boxes(path, boxes):
     path.write_text("\n".join(lines + ["endsolid feature_fixture", ""]), encoding="ascii")
 
 
+def write_ring(path, outer, hole, height=4, islands=()):
+    x0, y0, x1, y1 = outer
+    hx0, hy0, hx1, hy1 = hole
+    outer_xy = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    hole_xy = [(hx0, hy0), (hx1, hy0), (hx1, hy1), (hx0, hy1)]
+    lines = ["solid feature_fixture"]
+
+    def facet(a, b, c):
+        lines.extend(["facet normal 0 0 0", "outer loop"])
+        lines.extend("vertex {} {} {}".format(*point) for point in (a, b, c))
+        lines.extend(["endloop", "endfacet"])
+
+    bottom_outer = [(x, y, 0) for x, y in outer_xy]
+    top_outer = [(x, y, height) for x, y in outer_xy]
+    bottom_hole = [(x, y, 0) for x, y in hole_xy]
+    top_hole = [(x, y, height) for x, y in hole_xy]
+    for index in range(4):
+        following = (index + 1) % 4
+        facet(bottom_outer[index], bottom_outer[following], bottom_hole[following])
+        facet(bottom_outer[index], bottom_hole[following], bottom_hole[index])
+        facet(top_outer[index], top_hole[index], top_hole[following])
+        facet(top_outer[index], top_hole[following], top_outer[following])
+        facet(bottom_outer[index], top_outer[index], top_outer[following])
+        facet(bottom_outer[index], top_outer[following], bottom_outer[following])
+        facet(bottom_hole[index], bottom_hole[following], top_hole[following])
+        facet(bottom_hole[index], top_hole[following], top_hole[index])
+
+    # Add complete, disjoint shells for islands inside nested voids.
+    if islands:
+        box_lines = []
+        island_path = path.with_name(path.stem + "-islands.stl")
+        write_boxes(island_path, [(x0, y0, 0, x1, y1, height)
+                                   for x0, y0, x1, y1 in islands])
+        box_lines = island_path.read_text(encoding="ascii").splitlines()[1:-1]
+        island_path.unlink()
+        lines.extend(box_lines)
+    path.write_text("\n".join(lines + ["endsolid feature_fixture", ""]), encoding="ascii")
+
+
 class FeatureTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="contour-features-")
@@ -151,6 +190,143 @@ class FeatureTests(unittest.TestCase):
                 and move.end[2] < 2.8 for move in support))
         self.assertGreater(sum(move.extrusion for move in supported),
                            sum(move.extrusion for move in unsupported))
+
+    def test_tree_support_deposits_beneath_overhang_only_when_enabled(self):
+        write_boxes(self.model, [
+            (26, 20, 0, 30, 30, 3), (20, 20, 3, 36, 30, 4),
+        ])
+        unsupported = self.slice("enable_support = 0\n")
+        supported = self.slice(
+            "enable_support = 1\nsupport_type = tree(auto)\n"
+            "support_style = tree_organic\nsupport_on_build_plate_only = 1\n"
+            "support_top_z_distance = 0.2\n")
+        self.assertFalse(any(move.role.startswith("Support") for move in unsupported))
+        support = [move for move in supported if move.role.startswith("Support")]
+        self.assertTrue(support)
+        self.assertLessEqual(min(move.end[2] for move in support), 0.2)
+        self.assertGreater(max(move.end[2] for move in support), 2)
+        self.assertLessEqual(max(move.end[2] for move in support), 2.8 + 1e-5)
+        for side in (lambda x: x < 25.5, lambda x: x > 30.5):
+            self.assertFalse(any(
+                side((move.start[0] + move.end[0]) / 2)
+                and move.end[2] < 2.8 for move in unsupported))
+            self.assertTrue(any(
+                side((move.start[0] + move.end[0]) / 2)
+                and move.end[2] < 2.8 for move in support))
+        self.assertTrue(any(
+            math.hypot(move.end[0] - move.start[0],
+                       move.end[1] - move.start[1]) > 0.5 for move in support))
+
+    def test_inner_brim_is_inside_through_hole_on_first_layer_only(self):
+        write_ring(self.model, (20, 20, 40, 40), (26, 26, 34, 34))
+        plain = self.slice("")
+        brimmed = self.slice("brim_type = inner_only\nbrim_width = 2\n")
+        self.assertFalse(any(move.role == "Brim" for move in plain))
+        brim = [move for move in brimmed if move.role == "Brim"]
+        self.assertTrue(brim)
+        self.assertTrue(all(abs(move.end[2] - 0.2) < 1e-5 for move in brim))
+        for move in brim:
+            for x, y, _ in (move.start, move.end):
+                self.assertTrue(26 <= x <= 34)
+                self.assertTrue(26 <= y <= 34)
+        self.assertTrue(any(
+            (move.start[0] + move.end[0]) / 2 < 28
+            for move in brim))
+        self.assertTrue(any(
+            (move.start[0] + move.end[0]) / 2 > 32
+            for move in brim))
+        upper_plain = [move for move in plain if move.end[2] > 0.2]
+        upper_brimmed = [move for move in brimmed if move.end[2] > 0.2]
+        self.assertEqual({round(move.end[2], 4) for move in upper_plain},
+                         {round(move.end[2], 4) for move in upper_brimmed})
+        for moves in (upper_plain, upper_brimmed):
+            for axis in (0, 1):
+                values = [point[axis] for move in moves
+                          for point in (move.start, move.end)]
+                self.assertAlmostEqual(min(values), 20, delta=1)
+                self.assertAlmostEqual(max(values), 40, delta=1)
+            for move in moves:
+                for x, y, _ in (move.start, move.end):
+                    self.assertFalse(26 < x < 34 and 26 < y < 34)
+        self.assertGreater(sum(move.extrusion for move in brimmed),
+                           sum(move.extrusion for move in plain))
+
+    def test_disconnected_islands_keep_independent_deposition_and_gap(self):
+        write_boxes(self.model, [
+            (20, 20, 0, 28, 30, 4), (34, 20, 0, 42, 30, 4),
+        ])
+        moves = self.slice("")
+        for layer in (0.2, 2.0, 4.0):
+            layer_moves = [move for move in moves
+                           if abs(move.end[2] - layer) < 1e-5]
+            self.assertTrue(any(move.start[0] < 28 and move.end[0] < 28
+                                for move in layer_moves))
+            self.assertTrue(any(move.start[0] > 34 and move.end[0] > 34
+                                for move in layer_moves))
+        for move in moves:
+            self.assertFalse(
+                min(move.start[0], move.end[0]) < 28
+                and max(move.start[0], move.end[0]) > 34,
+                "A deposited segment crossed the island gap")
+            for x, _, _ in (move.start, move.end):
+                self.assertFalse(28 < x < 34, "Deposition entered the island gap")
+
+    def test_ring_and_nested_island_preserve_every_void_and_shell(self):
+        write_ring(
+            self.model, (18, 18, 42, 42), (24, 24, 36, 36),
+            islands=((28, 28, 32, 32),))
+        moves = self.slice(
+            "wall_loops = 2\nsparse_infill_density = 0%\n"
+            "top_shell_layers = 0\nbottom_shell_layers = 0\n")
+        upper = [move for move in moves if move.end[2] > 0.2]
+        self.assertTrue(upper)
+        for move in upper:
+            midpoint = ((move.start[0] + move.end[0]) / 2,
+                        (move.start[1] + move.end[1]) / 2)
+            in_outer = 18 <= midpoint[0] <= 42 and 18 <= midpoint[1] <= 42
+            in_hole = 24 < midpoint[0] < 36 and 24 < midpoint[1] < 36
+            in_island = 28 <= midpoint[0] <= 32 and 28 <= midpoint[1] <= 32
+            self.assertTrue(in_outer and (not in_hole or in_island))
+            distance = math.dist(move.start, move.end)
+            for step in range(math.ceil(distance * 10) + 1):
+                fraction = step / max(1, math.ceil(distance * 10))
+                x = move.start[0] + fraction * (move.end[0] - move.start[0])
+                y = move.start[1] + fraction * (move.end[1] - move.start[1])
+                in_hole = 24 < x < 36 and 24 < y < 36
+                in_island = 28 <= x <= 32 and 28 <= y <= 32
+                self.assertFalse(in_hole and not in_island)
+        self.assertTrue(any(
+            18 <= (move.start[0] + move.end[0]) / 2 <= 24
+            or 36 <= (move.start[0] + move.end[0]) / 2 <= 42
+            for move in upper))
+        self.assertTrue(any(
+            28 <= (move.start[0] + move.end[0]) / 2 <= 32
+            and 28 <= (move.start[1] + move.end[1]) / 2 <= 32
+            for move in upper))
+        for layer in {move.end[2] for move in upper}:
+            layer_moves = [move for move in upper if move.end[2] == layer]
+            self.assertFalse(any(
+                min(move.start[0], move.end[0]) < 24
+                and max(move.start[0], move.end[0]) > 28
+                and 24 < (move.start[1] + move.end[1]) / 2 < 36
+                for move in layer_moves))
+
+    def test_ironing_adds_positive_final_height_paths_only_when_enabled(self):
+        plain = self.slice("ironing_type = no ironing\n")
+        ironed = self.slice(
+            "ironing_type = topmost\nironing_flow = 10%\n"
+            "ironing_spacing = 0.15\nironing_inset = 0.5\n")
+        self.assertFalse(any(move.role == "Ironing" for move in plain))
+        ironing = [move for move in ironed if move.role == "Ironing"]
+        self.assertTrue(ironing)
+        self.assertTrue(all(move.extrusion > 0 for move in ironing))
+        self.assertTrue(all(abs(move.end[2] - 4) < 1e-5 for move in ironing))
+        self.assertTrue(all(
+            20.4 <= point[0] <= 35.6 and 20.4 <= point[1] <= 29.6
+            for move in ironing for point in (move.start, move.end)))
+        self.assertGreater(len({round(move.start[1], 3) for move in ironing}), 5)
+        self.assertGreater(sum(move.extrusion for move in ironed),
+                           sum(move.extrusion for move in plain))
 
     def test_outer_brim_expands_only_first_layer_footprint(self):
         plain = self.slice("")

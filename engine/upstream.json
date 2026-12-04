@@ -36,6 +36,10 @@
     {
       "path": "tests/test_utils.hpp",
       "reason": "Supply current OBJ loader metadata/diagnostic arguments and reject load failures while recovering original mesh tests."
+    },
+    {
+      "path": "tests/libslic3r/test_clipper_utils.cpp",
+      "reason": "Supply explicit Polylines/Polygons types for current overload resolution without changing assertions."
     }
   ],
   "recovered_test_sources": [
@@ -45,7 +49,11 @@
     "tests/libslic3r/test_mutable_polygon.cpp",
     "tests/libslic3r/test_stl.cpp",
     "tests/libslic3r/test_aabbindirect.cpp",
-    "tests/libslic3r/test_meshboolean.cpp"
+    "tests/libslic3r/test_meshboolean.cpp",
+    "tests/libslic3r/test_clipper_utils.cpp",
+    "tests/libslic3r/test_timeutils.cpp",
+    "tests/libslic3r/test_debounce.cpp",
+    "tests/libslic3r/test_optimizers.cpp"
   ],
   "known_quality_regressions": [
     {
@@ -58,11 +66,17 @@
   "unintegrated_test_candidates": [
     {
       "source": "tests/libslic3r/test_config.cpp",
-      "status": "Compile-time incompatibility: incomplete BoundingBox type at line 411."
+      "status": "Configuration initialization is incompatible: legacy options perimeter_extrusion_width, perimeters and gcode_comments raise Unknown option exceptions; one run later exits 139, with no exact crash line established."
     },
     {
-      "source": "tests/libslic3r/test_clipper_utils.cpp",
-      "status": "Compile-time incompatibility: ambiguous overloads."
+      "source": "tests/libslic3r/test_voronoi.cpp",
+      "case": "polygon Voronoi offsets",
+      "status": "Two original offset-count assertions fail. At line 1390 scale_(0.5) returns 1 inner polygon versus expected 2; at line 1771 scale_(0.2) returns 3 outer polygons versus expected 2."
+    },
+    {
+      "source": "tests/libslic3r/test_3mf.cpp",
+      "case": "2D convex hull of sinking object",
+      "status": "Original hull REQUIRE at line 128 fails: observed six hull points versus expected seven."
     },
     {
       "source": "tests/libslic3r/test_geometry.cpp",

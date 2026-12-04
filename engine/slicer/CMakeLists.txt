@@ -90,7 +90,11 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_mutable_polygon.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_stl.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_aabbindirect.cpp"
-        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_meshboolean.cpp")
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_meshboolean.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_utils.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_timeutils.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_debounce.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_optimizers.cpp")
     target_include_directories(contour_upstream_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
     target_compile_definitions(contour_upstream_tests PRIVATE
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE

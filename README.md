@@ -170,14 +170,15 @@ validation are still required before describing Contour as a usable slicer.
 ## Compiled FFF coverage and recovered tests
 
 The headless build also runs the original polygon, polygon-offset, mutable-polygon,
-indexed triangle-mesh, STL, indirect-AABB and mesh-boolean test sources.
+Clipper-utility, indexed triangle-mesh, STL, indirect-AABB, mesh-boolean, time,
+debounce and optimizer test sources.
 Their assertions are unchanged. The shared test OBJ
 loader is adapted to the current upstream API, with explicit load-error handling.
 
 **Known upstream quality-test failure, not fixed or dismissed:** `Simplify mesh by Quadric edge collapse
 to 5%` fails its reverse surface-distance assertion on the frog mesh
-(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Nineteen other original
-cases pass. This case is separated from the passing suite and executed by
+(`tests/libslic3r/test_indexed_triangle_set.cpp:282`). Thirty-two other original
+cases (318 assertions) pass. This case is separated from the passing suite and executed by
 `contour.upstream-known-regression`, which requires exactly the recorded failing
 assertion and no others. An unexpected pass also requires re-triage. Its JUnit
 artifact retains the failure; a green characterization check does **not** mean
@@ -186,12 +187,17 @@ still exposes the original failure.
 Whether the implementation or inherited tolerance needs correction remains to
 be triaged; neither the assertion nor its tolerance has been relaxed.
 
-Additional inherited test candidates are not yet integrated: configuration and
-Clipper-utility sources have compile-time API incompatibilities; the geometry
-candidate has seven failing assertions and the placeholder-parser candidate
-crashes. These are unresolved test-recovery findings, not validated features
-or established production defects. They need separate compatibility/behavior
-triage; none of their assertions was relaxed to obtain a passing suite.
+Additional inherited test candidates are not yet integrated: configuration
+initialization, Voronoi and 3MF expose unresolved behavior mismatches; the
+geometry candidate has seven failing assertions and the placeholder-parser
+candidate crashes. These are unresolved test-recovery findings, not validated
+features or established production defects. They need separate compatibility/
+behavior triage; none of their assertions was relaxed to obtain a passing suite.
+
+End-to-end feature contracts now also compare tree support, an inner brim,
+disconnected islands, a ring with a nested island, and top-surface ironing
+against geometric disabled controls. They inspect positive-extrusion locations,
+heights and continuity, not comments alone.
 
 Use a fresh build directory for each coverage baseline. In the slicing
 dependency container, configure with both `-DCONTOUR_BUILD_SLICER=ON` and
@@ -230,6 +236,14 @@ This adds 5,565 executed core lines; support/adhesion line coverage rises from
 test-instantiated header code expands the line denominator from 150,343 to
 150,382; uncovered files remain included. These are execution measurements,
 not correctness percentages.
+
+A subsequent full local GCC/gcovr 8.9 run, covering the expanded feature and
+upstream suites, reached **27.54% lines**, **36.22% functions**, and **13.81%**
+branches (41,500/150,701 core lines). Relative to the first expanded baseline,
+this executes 4,535 additional core lines: supports/adhesion rises from 16.65%
+to 37.70%, extrusion/fill from 37.39% to 40.10%, and geometry from 31.42% to
+33.85%. Header instantiations exercised by the recovered tests expand the
+denominator; zero-hit files remain included.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

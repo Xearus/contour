@@ -261,9 +261,10 @@ lines: supports/adhesion rises from 16.65% to 37.72%, extrusion/fill from 37.39%
 to 40.10%, and geometry from 31.42% to 33.84%. Header instantiations exercised
 by the recovered tests expand the denominator; zero-hit files remain included.
 
-A fresh triage wave then reached **28.91% lines**, **38.17% functions**, and
-**14.59% branches** (43,573/150,709 core lines). It executes 2,072 additional
-core lines over the previous clean baseline: models/meshes rises from 7.66% to
+A clean [triage-wave run](https://github.com/Xearus/contour/actions/runs/47410930299)
+then reached **28.91% lines**, **38.17% functions**, and **14.59% branches**
+(43,576/150,709 core lines). It executes 2,075 additional core lines over the
+previous clean baseline: models/meshes rises from 7.66% to
 13.80%, and geometry from 33.84% to 40.59%. This wave adds current Bambu
 config/parser contracts, an independent full-mesh projection oracle, 11 passing
 original Voronoi cases and 2 passing original 3MF cases. The two Voronoi and one

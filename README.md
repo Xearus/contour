@@ -216,8 +216,8 @@ component-only build masquerading as a core report. Adapter, slicing-core and
 bundled-source totals stay separate; the checker has its own existing report.
 The baseline intentionally has no arbitrary percentage gate yet.
 
-A local GCC/gcovr 8.9 run of `d7ea7ac12` measured the following increase over
-the initial compiled-core baseline:
+A clean GCC/gcovr 8.9 [CI run of `3e041f085`](https://github.com/Xearus/contour/actions/runs/47375642817)
+measured the following increase over the initial compiled-core baseline:
 
 | Core metric | Initial | Expanded |
 |---|---:|---:|
@@ -225,10 +225,10 @@ the initial compiled-core baseline:
 | Functions | 29.30% | 33.30% |
 | Branches | 10.41% | 12.30% |
 
-This adds 5,566 executed core lines; support/adhesion line coverage rises from
+This adds 5,565 executed core lines; support/adhesion line coverage rises from
 4.68% to 16.65%. Both runs audit 280 production translation units. Additional
 test-instantiated header code expands the line denominator from 150,343 to
-150,383; uncovered files remain included. These are execution measurements,
+150,382; uncovered files remain included. These are execution measurements,
 not correctness percentages.
 
 This measures the **compiled FFF source closure**, including compiled but unused

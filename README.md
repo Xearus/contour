@@ -234,7 +234,7 @@ Use a fresh build directory for each coverage baseline. In the slicing
 dependency container, configure with both `-DCONTOUR_BUILD_SLICER=ON` and
 `-DCONTOUR_ENABLE_COVERAGE=ON`, then build and run CTest and the Rust checks above.
 Coverage uses GCC with atomic counters because slicing runs worker threads.
-Instrumented feature suites have a 1200-second CTest deadline instead of the
+Instrumented feature suites have a 2400-second CTest deadline instead of the
 normal 180 seconds. Set `CONTOUR_FEATURE_SLICE_TIMEOUT=300` before the coverage
 Rust checks to allow slower instrumented subprocesses (normal default: 60 seconds);
 CTest sets this automatically for its coverage feature suites.

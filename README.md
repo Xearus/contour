@@ -292,9 +292,10 @@ reaches **28.95% lines**, **38.24% functions**, and **14.62%** branches
 (43,636/150,718 core lines), adding 60 executed core lines over the previous
 clean baseline while deleting 438 obsolete source lines.
 
-A fully fresh substantive run then reached **29.65% lines**, **39.14% functions**,
-and **14.93% branches** (44,739/150,903 core lines). It executes **1,103 more
-core lines** through 14 recovered cases/70 assertions plus seven geometric
+A clean [substantive-coverage run](https://github.com/Xearus/contour/actions/runs/47480540980)
+then reached **29.65% lines**, **39.14% functions**, and **14.94% branches**
+(44,743/150,903 core lines). It executes **1,107 more core lines** through
+14 recovered cases/70 assertions plus seven geometric
 pipeline contracts. The largest gains are `core/other` (+739 lines),
 configuration (+127), geometry (+105), extrusion/fill (+56), and the layer
 pipeline (+50). The denominator increases because recovered tests instantiate

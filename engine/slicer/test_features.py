@@ -191,6 +191,29 @@ class FeatureTests(unittest.TestCase):
         self.assertGreater(sum(move.extrusion for move in supported),
                            sum(move.extrusion for move in unsupported))
 
+    def test_support_interface_adds_dense_deposition_under_overhang(self):
+        write_boxes(self.model, [
+            (26, 20, 0, 30, 30, 3), (20, 20, 3, 36, 30, 4),
+        ])
+        common = (
+            "enable_support = 1\nsupport_type = normal(auto)\n"
+            "support_on_build_plate_only = 1\nsupport_top_z_distance = 0.2\n"
+            "support_interface_pattern = auto\n")
+        disabled = self.slice(common + "support_interface_top_layers = 0\n")
+        enabled = self.slice(common + "support_interface_top_layers = 2\n")
+        self.assertFalse(any(move.role == "Support interface" for move in disabled))
+        interface = [move for move in enabled if move.role == "Support interface"]
+        self.assertTrue(interface)
+        self.assertTrue(all(2 < move.end[2] <= 2.80001 for move in interface))
+        self.assertTrue(all(move.extrusion > 0 for move in interface))
+        for side in (lambda x: 20 <= x < 25.5, lambda x: 30.5 < x <= 36):
+            self.assertTrue(any(
+                side((move.start[0] + move.end[0]) / 2)
+                and 20 <= (move.start[1] + move.end[1]) / 2 <= 30
+                for move in interface))
+        self.assertGreater(sum(move.extrusion for move in enabled),
+                           sum(move.extrusion for move in disabled))
+
     def test_tree_support_deposits_beneath_overhang_only_when_enabled(self):
         write_boxes(self.model, [
             (26, 20, 0, 30, 30, 3), (20, 20, 3, 36, 30, 4),
@@ -249,6 +272,26 @@ class FeatureTests(unittest.TestCase):
                 for x, y, _ in (move.start, move.end):
                     self.assertFalse(26 < x < 34 and 26 < y < 34)
         self.assertGreater(sum(move.extrusion for move in brimmed),
+                           sum(move.extrusion for move in plain))
+
+    def test_two_skirt_loops_expand_footprint_for_requested_layers(self):
+        plain = self.slice("skirt_loops = 0\nskirt_height = 2\n")
+        skirted = self.slice(
+            "skirt_loops = 2\nskirt_height = 2\nskirt_distance = 2\n")
+        self.assertFalse(any(move.role == "Skirt" for move in plain))
+        skirt = [move for move in skirted if move.role == "Skirt"]
+        self.assertTrue(skirt)
+        self.assertEqual({round(move.end[2], 4) for move in skirt}, {0.2, 0.4})
+        points = [point for move in skirt for point in (move.start, move.end)]
+        self.assertLess(min(point[0] for point in points), 18)
+        self.assertGreater(max(point[0] for point in points), 38)
+        self.assertLess(min(point[1] for point in points), 18)
+        self.assertGreater(max(point[1] for point in points), 32)
+        for move in skirt:
+            self.assertTrue(
+                all(not (20 <= point[0] <= 36 and 20 <= point[1] <= 30)
+                    for point in (move.start, move.end)))
+        self.assertGreater(sum(move.extrusion for move in skirted),
                            sum(move.extrusion for move in plain))
 
     def test_disconnected_islands_keep_independent_deposition_and_gap(self):
@@ -356,6 +399,27 @@ class FeatureTests(unittest.TestCase):
         self.assertGreater(sum(move.extrusion for move in brimmed),
                            sum(move.extrusion for move in plain))
 
+    def test_bridge_deposit_spans_deck_gap_at_first_unsupported_layer(self):
+        write_boxes(self.model, [
+            (20, 20, 0, 23, 30, 3), (31, 20, 0, 34, 30, 3),
+            (20, 20, 3, 34, 30, 4),
+        ])
+        moves = self.slice("enable_support = 0\n")
+        bridge = [move for move in moves if move.role == "Bridge"]
+        spanning = [
+            move for move in bridge
+            if min(move.start[0], move.end[0]) < 23.5
+            and max(move.start[0], move.end[0]) > 30.5
+        ]
+        self.assertTrue(spanning)
+        self.assertTrue(all(abs(move.end[2] - 3.2) < 1e-5 for move in spanning))
+        self.assertTrue(all(
+            20 <= point[1] <= 30
+            for move in spanning for point in (move.start, move.end)))
+        self.assertTrue(all(math.dist(move.start, move.end) > 6
+                            for move in spanning))
+        self.assertTrue(all(move.extrusion > 0 for move in spanning))
+
     def check_infill(self, pattern):
         profile = (
             f"sparse_infill_pattern = {pattern}\ntop_shell_layers = 0\n"
@@ -394,6 +458,33 @@ class FeatureTests(unittest.TestCase):
         self.assertTrue(any((move.end[0] - move.start[0])
                             * (move.end[1] - move.start[1]) < 0 for move in diagonals))
 
+    def test_concentric_infill_adds_nested_axis_aligned_positive_paths(self):
+        infill = self.check_infill("concentric")
+        long_paths = [move for move in infill
+                      if math.dist(move.start, move.end) > 0.5]
+        self.assertTrue(long_paths)
+        for move in long_paths:
+            dx = abs(move.end[0] - move.start[0])
+            dy = abs(move.end[1] - move.start[1])
+            self.assertLessEqual(min(dx, dy), 1e-5)
+        self.assertTrue(any(move.end[0] - move.start[0] != 0
+                            for move in long_paths))
+        self.assertTrue(any(move.end[1] - move.start[1] != 0
+                            for move in long_paths))
+
+    def test_triangular_infill_adds_three_diagonal_families(self):
+        infill = self.check_infill("triangles")
+        diagonal_angles = [
+            math.degrees(math.atan2(move.end[1] - move.start[1],
+                                    move.end[0] - move.start[0])) % 180
+            for move in infill if math.dist(move.start, move.end) > 0.5
+        ]
+        for expected in (45, 105, 165):
+            self.assertTrue(any(abs(angle - expected) < 0.1
+                                for angle in diagonal_angles))
+            self.assertGreater(sum(abs(angle - expected) < 0.1
+                                  for angle in diagonal_angles), 20)
+
     def test_gyroid_infill_has_curved_paths_not_only_straight_hatching(self):
         infill = self.check_infill("gyroid")
         directions = {
@@ -402,6 +493,65 @@ class FeatureTests(unittest.TestCase):
             for move in infill if math.dist(move.start, move.end) > 0.2
         }
         self.assertGreaterEqual(len(directions), 8)
+
+    def test_shell_layers_add_first_and_last_horizontal_deposition(self):
+        common = (
+            "sparse_infill_density = 0%\n"
+            "bottom_shell_thickness = 0\ntop_shell_thickness = 0\n")
+        hollow = self.slice(
+            common + "bottom_shell_layers = 0\ntop_shell_layers = 0\n")
+        shelled = self.slice(
+            common + "bottom_shell_layers = 2\ntop_shell_layers = 2\n")
+        for height in (0.2, 4.0):
+            hollow_core = [
+                move for move in hollow if abs(move.end[2] - height) < 1e-5
+                and 22 < (move.start[0] + move.end[0]) / 2 < 34
+                and 22 < (move.start[1] + move.end[1]) / 2 < 28
+            ]
+            shelled_core = [
+                move for move in shelled if abs(move.end[2] - height) < 1e-5
+                and 22 < (move.start[0] + move.end[0]) / 2 < 34
+                and 22 < (move.start[1] + move.end[1]) / 2 < 28
+            ]
+            self.assertFalse(hollow_core)
+            self.assertTrue(shelled_core)
+            self.assertTrue(all(move.extrusion > 0 for move in shelled_core))
+        self.assertGreater(sum(move.extrusion for move in shelled),
+                           sum(move.extrusion for move in hollow))
+
+    def test_positive_elephant_foot_compensation_only_shrinks_first_layer(self):
+        plain = self.slice("elefant_foot_compensation = 0\n")
+        compensated = self.slice("elefant_foot_compensation = 0.3\n")
+        for moves, expected_x, expected_y in (
+                (plain, (20.2, 35.8), (20.2, 29.8)),
+                (compensated, (20.5, 35.5), (20.5, 29.5))):
+            points = [
+                point for move in moves if abs(move.end[2] - 0.2) < 1e-5
+                for point in (move.start, move.end)
+            ]
+            self.assertAlmostEqual(min(point[0] for point in points),
+                                   expected_x[0], places=4)
+            self.assertAlmostEqual(max(point[0] for point in points),
+                                   expected_x[1], places=4)
+            self.assertAlmostEqual(min(point[1] for point in points),
+                                   expected_y[0], places=4)
+            self.assertAlmostEqual(max(point[1] for point in points),
+                                   expected_y[1], places=4)
+        for moves in (plain, compensated):
+            upper = [
+                point for move in moves if move.end[2] > 0.2
+                for point in (move.start, move.end)
+            ]
+            self.assertAlmostEqual(min(point[0] for point in upper), 20.2,
+                                   places=4)
+            self.assertAlmostEqual(max(point[0] for point in upper), 35.8,
+                                   places=4)
+            self.assertAlmostEqual(min(point[1] for point in upper), 20.2,
+                                   places=4)
+            self.assertAlmostEqual(max(point[1] for point in upper), 29.8,
+                                   places=4)
+        self.assertLess(sum(move.extrusion for move in compensated),
+                        sum(move.extrusion for move in plain))
 
     def test_spiral_vase_rises_continuously_instead_of_planar_layers(self):
         profile = (

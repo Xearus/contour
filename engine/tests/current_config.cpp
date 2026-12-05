@@ -64,3 +64,22 @@ TEST_CASE("Current config setters preserve Bambu option types", "[Config][Curren
     REQUIRE_NOTHROW(config.set("machine_start_gcode", "G28\n"));
     REQUIRE(config.option<ConfigOptionString>("machine_start_gcode")->value == "G28\n");
 }
+
+TEST_CASE("Current skirt distance responds to loop count and line width", "[Config][Current]")
+{
+    DynamicPrintConfig config = current_defaults();
+    config.set("skirt_distance", 2.0);
+    config.set("skirt_loops", 2);
+    config.set("initial_layer_line_width", 0.4);
+    config.set_deserialize_strict("draft_shield", "disabled");
+    config.set("skirt_per_object", true);
+
+    const double two_loops = get_real_skirt_dist(config);
+    config.set("skirt_loops", 3);
+    const double three_loops = get_real_skirt_dist(config);
+    REQUIRE(three_loops > two_loops);
+    REQUIRE(two_loops > 2.0);
+
+    config.set("skirt_loops", 0);
+    REQUIRE(get_real_skirt_dist(config) == 0.0);
+}

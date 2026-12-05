@@ -216,6 +216,20 @@ disconnected islands, a ring with a nested island, and top-surface ironing
 against geometric disabled controls. They inspect positive-extrusion locations,
 heights and continuity, not comments alone.
 
+The next feature wave adds support-interface deposition, skirt footprint/height,
+real bridge extrusion, concentric and triangular infill, enabled/disabled shell
+layers, and elephant-foot compensation. All compare physical extrusion geometry
+to an off/control configuration; seven mutation checks remove or substitute the
+feature and are rejected by independent coordinate/continuity assertions.
+
+The original unit suite also now covers TriangleSelector paint stream truncation
+and integer overflow, PNG signature/resolution/pixel round trips, current config
+INI/flow/tool-change/bed-shape behavior, and Emboss line/font shaping. The two
+remaining old config scenarios were removed rather than normalized: valid full
+config cereal support lacks `ConfigOptionPointsGroups`, and the skirt magic
+number predates the current flow-derived geometry. Current skirt monotonicity and
+Bambu option access are tested separately.
+
 Use a fresh build directory for each coverage baseline. In the slicing
 dependency container, configure with both `-DCONTOUR_BUILD_SLICER=ON` and
 `-DCONTOUR_ENABLE_COVERAGE=ON`, then build and run CTest and the Rust checks above.
@@ -277,6 +291,15 @@ A clean [cross-reference run](https://github.com/Xearus/contour/actions/runs/474
 reaches **28.95% lines**, **38.24% functions**, and **14.62%** branches
 (43,636/150,718 core lines), adding 60 executed core lines over the previous
 clean baseline while deleting 438 obsolete source lines.
+
+A fully fresh substantive run then reached **29.65% lines**, **39.14% functions**,
+and **14.93% branches** (44,739/150,903 core lines). It executes **1,103 more
+core lines** through 14 recovered cases/70 assertions plus seven geometric
+pipeline contracts. The largest gains are `core/other` (+739 lines),
+configuration (+127), geometry (+105), extrusion/fill (+56), and the layer
+pipeline (+50). The denominator increases because recovered tests instantiate
+and execute an additional production translation unit; uncovered files remain
+included.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

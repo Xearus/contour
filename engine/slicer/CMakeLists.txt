@@ -98,14 +98,19 @@ if(BUILD_TESTING)
 
     add_executable(contour_upstream_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/src/libslic3r/SLA/RasterBase.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_polygon.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_offset.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_indexed_triangle_set.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_triangle_selector.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_mutable_polygon.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_stl.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_aabbindirect.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_meshboolean.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_utils.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_config.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_emboss.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_png_io.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_timeutils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_debounce.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_optimizers.cpp")

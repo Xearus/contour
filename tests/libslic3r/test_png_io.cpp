@@ -9,9 +9,9 @@
 
 using namespace Slic3r;
 
-static sla::RasterGrayscaleAA create_raster(const sla::RasterBase::Resolution &res)
+static sla::RasterGrayscaleAA create_raster(const sla::Resolution &res)
 {
-    sla::RasterBase::PixelDim pixdim{1., 1.};
+    sla::PixelDim pixdim{1., 1.};
 
     auto bb = BoundingBox({0, 0}, {scaled(1.), scaled(1.)});
     sla::RasterBase::Trafo trafo;
@@ -31,19 +31,22 @@ TEST_CASE("PNG read", "[PNG]") {
 
     SECTION("Correct png buffer should be recognized as such.") {
         auto enc_rst = rst.encode(sla::PNGRasterEncoder{});
-        REQUIRE(Slic3r::png::is_png({enc_rst.data(), enc_rst.size()}));
+        const png::ReadBuf encoded{enc_rst.data(), enc_rst.size()};
+        REQUIRE(Slic3r::png::is_png(encoded));
     }
 
     SECTION("Fake png buffer should be recognized as such.") {
         std::vector<uint8_t> fake(10, '\0');
-        REQUIRE(!Slic3r::png::is_png({fake.data(), fake.size()}));
+        const png::ReadBuf buffer{fake.data(), fake.size()};
+        REQUIRE(!Slic3r::png::is_png(buffer));
     }
 
     SECTION("Decoded PNG buffer resolution should match the original") {
         auto enc_rst = rst.encode(sla::PNGRasterEncoder{});
 
         png::ImageGreyscale img;
-        png::decode_png({enc_rst.data(), enc_rst.size()}, img);
+        const png::ReadBuf encoded{enc_rst.data(), enc_rst.size()};
+        png::decode_png(encoded, img);
 
         REQUIRE(img.rows == rst.resolution().height_px);
         REQUIRE(img.cols == rst.resolution().width_px);

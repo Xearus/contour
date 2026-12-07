@@ -317,6 +317,13 @@ mutable-priority-queue tests instantiate 501 additional executable header
 lines. Raw percentage therefore moves slowly even when hundreds of real lines
 are newly exercised; instantiated template code remains in the denominator.
 
+The fill/format/G-code wave reached **32.32% lines**, **42.10% functions**, and
+**16.22% branches** (48,937/151,423 core lines), executing **3,588 additional
+core lines**. Extrusion/fill gains 1,511 lines, G-code 594, models/meshes 860,
+geometry 323 and `core/other` 93. It adds 33 conformal/radial fill cases with
+920 passing assertions, a real Bambu 3MF fixture load, exact fill/3MF runtime
+failure characterizations, and seam/crossing/retraction/cooling G-code controls.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

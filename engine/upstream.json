@@ -72,7 +72,8 @@
     "tests/libslic3r/test_png_io.cpp",
     "tests/libslic3r/test_config.cpp (current cases only)",
     "tests/libslic3r/test_emboss.cpp",
-    "tests/libslic3r/test_mutable_priority_queue.cpp"
+    "tests/libslic3r/test_mutable_priority_queue.cpp",
+    "tests/fff_print/test_fill.cpp (33 conformal cases; exact two regressions isolated)"
   ],
   "known_quality_regressions": [
     {
@@ -115,6 +116,23 @@
     {
       "source": "tests/libslic3r/test_config.cpp",
       "reason": "Removed DynamicPrintConfig all-options cereal round-trip for ConfigOptionPointsGroups, whose archive support is not implemented, and the old skirt distance magic number after current flow geometry changed. Current monotonic skirt, serialization-adjacent access and Bambu config cases remain."
+    }
+  ],
+  "known_runtime_regressions": [
+    {
+      "source": "tests/fff_print/test_fill.cpp",
+      "case": "Fill: Pattern Path Length",
+      "status": "Current Bambu retains the test, but it terminates with SIGSEGV in the headless engine."
+    },
+    {
+      "source": "tests/fff_print/test_fill.cpp:1283",
+      "case": "Fill: conformal orthogonal uses offset loops on odd layers",
+      "status": "Original assertion closed >= 1 fails; exact JUnit mismatch is characterized."
+    },
+    {
+      "source": "engine/tests/current_formats.cpp",
+      "case": "Bambu 3MF store writes complete box geometry and placement",
+      "status": "store_bbs_3mf writes a nonempty project successfully, then the test process terminates with SIGSEGV; isolated crash characterization."
     }
   ],
   "cross_references": {

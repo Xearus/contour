@@ -25,6 +25,23 @@ if USE_LIBRARY:
 
 
 Move = namedtuple("Move", "role start end extrusion")
+Motion = namedtuple("Motion", "role start end extrusion feed")
+
+
+class GCodeResult(list):
+    def __init__(self, moves, motions):
+        super().__init__(moves)
+        self.motions = motions
+
+    @property
+    def travels(self):
+        return [motion for motion in self.motions
+                if math.dist(motion.start, motion.end) > 1e-7
+                and motion.extrusion == 0]
+
+    @property
+    def retractions(self):
+        return [motion for motion in self.motions if motion.extrusion < 0]
 
 
 def write_boxes(path, boxes):
@@ -44,6 +61,27 @@ def write_boxes(path, boxes):
             lines += ["vertex {} {} {}".format(*vertices[i]) for i in triangle]
             lines += ["endloop", "endfacet"]
     path.write_text("\n".join(lines + ["endsolid feature_fixture", ""]), encoding="ascii")
+
+
+def write_prism(path, polygon, triangles, height=4):
+    lines = ["solid feature_fixture"]
+
+    def facet(a, b, c):
+        lines.extend(["facet normal 0 0 0", "outer loop"])
+        lines.extend("vertex {} {} {}".format(*point) for point in (a, b, c))
+        lines.extend(["endloop", "endfacet"])
+
+    bottom = [(x, y, 0) for x, y in polygon]
+    top = [(x, y, height) for x, y in polygon]
+    for triangle in triangles:
+        facet(*(bottom[index] for index in triangle))
+        facet(*(top[index] for index in reversed(triangle)))
+    for index in range(len(polygon)):
+        following = (index + 1) % len(polygon)
+        facet(bottom[index], top[index], top[following])
+        facet(bottom[index], top[following], bottom[following])
+    path.write_text(
+        "\n".join(lines + ["endsolid feature_fixture", ""]), encoding="ascii")
 
 
 def write_ring(path, outer, hole, height=4, islands=()):
@@ -128,8 +166,10 @@ class FeatureTests(unittest.TestCase):
     def deposition(self, gcode):
         position = dict.fromkeys("XYZE", 0.0)
         relative_e = False
+        feed = 0.0
         role = ""
         moves = []
+        motions = []
         for raw in gcode.splitlines():
             if raw.startswith("; FEATURE: "):
                 role = raw.removeprefix("; FEATURE: ")
@@ -145,17 +185,19 @@ class FeatureTests(unittest.TestCase):
             if command[0] == "G92":
                 position.update({key: value for key, value in values.items() if key in position})
                 continue
+            feed = values.get("F", feed)
             destination = {**position, **{key: value for key, value in values.items()
                                          if key in position}}
             extrusion = (values.get("E", 0) if relative_e
                          else destination["E"] - position["E"])
             if relative_e:
                 destination["E"] = position["E"] + extrusion
-            if extrusion > 0 and math.hypot(
-                    destination["X"] - position["X"],
-                    destination["Y"] - position["Y"]) > 0:
-                start = tuple(position[axis] for axis in "XYZ")
-                end = tuple(destination[axis] for axis in "XYZ")
+            start = tuple(position[axis] for axis in "XYZ")
+            end = tuple(destination[axis] for axis in "XYZ")
+            motion = Motion(role, start, end, extrusion, feed)
+            if start != end or extrusion != 0:
+                motions.append(motion)
+            if extrusion > 0 and math.dist(start, end) > 0:
                 for point in (start, end):
                     self.assertTrue(0 <= point[0] <= 200, raw)
                     self.assertTrue(0 <= point[1] <= 200, raw)
@@ -164,7 +206,7 @@ class FeatureTests(unittest.TestCase):
             position = destination
         self.assertTrue(moves, "No physical extrusion was emitted")
         self.assertAlmostEqual(max(move.end[2] for move in moves), 4, places=4)
-        return moves
+        return GCodeResult(moves, motions)
 
     def test_normal_support_deposits_beneath_overhang(self):
         # Two closed shells meet at Z=3: a narrow stem and a wide overhanging cap.
@@ -713,6 +755,171 @@ class FeatureTests(unittest.TestCase):
         self.assertGreater(len({move.end[2] for move in upper_spiral}), 40)
         for previous, current in zip(upper_spiral, upper_spiral[1:]):
             self.assertEqual(previous.end, current.start)
+
+    def test_seam_positions_control_outer_wall_start_and_positive_travel(self):
+        write_prism(
+            self.model,
+            [(20, 20), (36, 20), (36, 26), (28, 26), (28, 32), (20, 32)],
+            [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)])
+        common = (
+            "wall_loops = 1\nsparse_infill_density = 0%\n"
+            "top_shell_layers = 0\nbottom_shell_layers = 0\n")
+        nearest = self.slice(common + "seam_position = nearest\n")
+        back = self.slice(common + "seam_position = back\n")
+        aligned = self.slice(common + "seam_position = aligned\n")
+
+        def outer_at(moves, layer):
+            return [move for move in moves
+                    if move.role == "Outer wall"
+                    and abs(move.end[2] - layer) < 1e-5]
+
+        for layer in (0.4, 1.0, 2.0, 4.0):
+            nearest_outer = outer_at(nearest, layer)
+            back_outer = outer_at(back, layer)
+            aligned_outer = outer_at(aligned, layer)
+            self.assertTrue(nearest_outer and back_outer and aligned_outer)
+            self.assertTrue(
+                27.7 <= nearest_outer[0].start[0] <= 28.0
+                and 25.7 <= nearest_outer[0].start[1] <= 26.1)
+            self.assertAlmostEqual(back_outer[0].start[0], 27.8, places=4)
+            self.assertAlmostEqual(back_outer[0].start[1], 31.8, places=4)
+            self.assertAlmostEqual(aligned_outer[0].start[0], 27.86, places=4)
+            self.assertAlmostEqual(aligned_outer[0].start[1], 25.845, places=4)
+            for selected in (nearest_outer, back_outer, aligned_outer):
+                self.assertTrue(all(move.extrusion > 0 for move in selected))
+
+        signatures = []
+        for moves in (nearest, back, aligned):
+            positive = [motion for motion in moves.motions
+                        if motion.extrusion > 0
+                        and math.dist(motion.start, motion.end) > 0]
+            self.assertTrue(positive)
+            self.assertTrue(all(motion.feed > 0 for motion in positive))
+            self.assertTrue(all(math.dist(motion.start, motion.end) > 0
+                                for motion in positive))
+            self.assertTrue(moves.travels)
+            self.assertTrue(all(motion.feed > 0 and motion.extrusion == 0
+                                for motion in moves.travels))
+            signatures.append({
+                (round(motion.start[0], 3), round(motion.start[1], 3),
+                 round(motion.end[0], 3), round(motion.end[1], 3),
+                 round(motion.extrusion, 6))
+                for motion in positive
+            })
+        self.assertNotEqual(signatures[0], signatures[1])
+        self.assertNotEqual(signatures[0], signatures[2])
+        self.assertNotEqual(signatures[1], signatures[2])
+
+    def test_crossing_avoidance_detours_between_two_retracted_islands(self):
+        write_boxes(self.model, [
+            (20, 20, 0, 30, 28, 4), (36, 20, 0, 46, 28, 4),
+        ])
+        common = (
+            "wall_loops = 2\nsparse_infill_density = 15%\n"
+            "retraction_minimum_travel = 2\n"
+            "travel_speed = 120\n")
+        disabled = self.slice(
+            common + "retraction_length = 1\nreduce_crossing_wall = 0\n"
+            "max_travel_detour_distance = 1000\n")
+        avoided = self.slice(
+            common + "retraction_length = 1\nreduce_crossing_wall = 1\n"
+            "max_travel_detour_distance = 1000\n")
+        unretracted = self.slice(
+            common + "retraction_length = 0\nreduce_crossing_wall = 1\n"
+            "max_travel_detour_distance = 1000\n")
+
+        def first_layer_routes(moves):
+            return [
+                motion for motion in moves.travels
+                if abs(motion.end[2] - 0.4) < 1e-5
+                and math.dist(motion.start, motion.end) > 1
+            ]
+
+        disabled_routes = first_layer_routes(disabled)
+        avoided_routes = first_layer_routes(avoided)
+        unretracted_routes = first_layer_routes(unretracted)
+        self.assertTrue(any(
+            motion.start[0] > 44 and motion.end[0] < 30
+            and math.dist(motion.start, motion.end) > 12
+            for motion in disabled_routes))
+        self.assertTrue(any(
+            36 <= motion.end[0] <= 37
+            and motion.start[0] > 40 and motion.end[1] > 27
+            for motion in avoided_routes))
+        self.assertGreater(len(avoided.travels), len(disabled.travels))
+        self.assertEqual(
+            {(round(m.start[0], 3), round(m.start[1], 3),
+              round(m.end[0], 3), round(m.end[1], 3))
+             for m in avoided_routes},
+            {(round(m.start[0], 3), round(m.start[1], 3),
+              round(m.end[0], 3), round(m.end[1], 3))
+             for m in unretracted_routes})
+
+        for moves in (disabled, avoided):
+            self.assertTrue(moves.retractions)
+            self.assertTrue(all(motion.extrusion == -1
+                                for motion in moves.retractions))
+            self.assertTrue(all(motion.feed == 1800
+                                for motion in moves.retractions))
+            self.assertTrue(all(motion.extrusion == 0 and motion.feed == 7200
+                                for motion in moves.travels))
+            self.assertTrue(all(move.extrusion > 0 for move in moves))
+        self.assertFalse(unretracted.retractions)
+        self.assertTrue(all(motion.extrusion == 0 and motion.feed == 7200
+                            for motion in unretracted.travels))
+        self.assertTrue(all(move.extrusion > 0 for move in unretracted))
+        self.assertAlmostEqual(
+            sum(move.extrusion for move in disabled),
+            sum(move.extrusion for move in avoided), delta=0.05)
+        self.assertAlmostEqual(
+            sum(move.extrusion for move in disabled),
+            sum(move.extrusion for move in unretracted), delta=0.05)
+
+    def test_short_layers_are_fed_slowly_only_with_cooling_control(self):
+        write_boxes(self.model, [(24, 23, 0, 28, 27, 4)])
+        common = (
+            "wall_loops = 1\nsparse_infill_density = 0%\n"
+            "top_shell_layers = 0\nbottom_shell_layers = 0\n"
+            "outer_wall_speed = 60\ninner_wall_speed = 80\n"
+            "slow_down_min_speed = 10\n")
+        disabled = self.slice(
+            common + "slow_down_for_layer_cooling = 0\n"
+            "slow_down_layer_time = 20\n")
+        cooled = self.slice(
+            common + "slow_down_for_layer_cooling = 1\n"
+            "slow_down_layer_time = 20\n")
+        below_threshold = self.slice(
+            common + "slow_down_for_layer_cooling = 1\n"
+            "slow_down_layer_time = 0\n")
+
+        def outer_upper(moves):
+            return [
+                motion for motion in moves.motions
+                if motion.role == "Outer wall"
+                and motion.extrusion > 0
+                and motion.end[2] >= 0.4
+            ]
+
+        disabled_outer = outer_upper(disabled)
+        cooled_outer = outer_upper(cooled)
+        below_outer = outer_upper(below_threshold)
+        for selected in (disabled_outer, cooled_outer, below_outer):
+            self.assertTrue(selected)
+            self.assertTrue(all(
+                24.2 <= point[0] <= 27.8 and 23.2 <= point[1] <= 26.8
+                for motion in selected for point in (motion.start, motion.end)))
+            self.assertTrue(all(motion.extrusion > 0 for motion in selected))
+        self.assertTrue(all(motion.feed >= 1680 for motion in disabled_outer))
+        self.assertTrue(all(motion.feed == 600 for motion in cooled_outer))
+        self.assertTrue(all(motion.feed >= 1680 for motion in below_outer))
+        self.assertLess(max(motion.feed for motion in cooled_outer),
+                        min(motion.feed for motion in disabled_outer))
+        self.assertEqual(
+            [(m.role, m.start, m.end) for m in disabled_outer],
+            [(m.role, m.start, m.end) for m in below_outer])
+        self.assertAlmostEqual(
+            sum(motion.extrusion for motion in disabled_outer),
+            sum(motion.extrusion for motion in cooled_outer), places=6)
 
 
 if __name__ == "__main__":

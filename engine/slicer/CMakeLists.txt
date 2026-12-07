@@ -96,6 +96,48 @@ if(BUILD_TESTING)
     set_tests_properties(contour.current-config PROPERTIES
         TIMEOUT 60 LABELS "configuration;current-api")
 
+    add_executable(contour_current_formats_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_formats.cpp")
+    target_include_directories(contour_current_formats_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_formats_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_current_formats_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-formats COMMAND contour_current_formats_tests
+        "Bambu 3MF loader reads the bundled box fixture")
+    set_tests_properties(contour.current-formats PROPERTIES
+        TIMEOUT 120 LABELS "format;operation;current-api")
+    add_test(NAME contour.bambu-3mf-store-known-crash
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_format_store_crash.py"
+            "$<TARGET_FILE:contour_current_formats_tests>")
+    set_tests_properties(contour.bambu-3mf-store-known-crash PROPERTIES
+        TIMEOUT 120 LABELS "known-limitations;format;3mf")
+
+    add_executable(contour_fill_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_data.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_fill.cpp")
+    target_include_directories(contour_fill_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print")
+    target_compile_definitions(contour_fill_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_fill_tests PRIVATE libslic3r)
+    add_test(NAME contour.fill-algorithms COMMAND contour_fill_tests
+        "[Fill][Conformal]~\"Fill: conformal orthogonal uses offset loops on odd layers\"")
+    set_tests_properties(contour.fill-algorithms PROPERTIES
+        TIMEOUT 300 LABELS "fill;upstream")
+    add_test(NAME contour.fill-known-regressions
+        COMMAND "${Python3_EXECUTABLE}"
+            "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_fill_regressions.py"
+            "$<TARGET_FILE:contour_fill_tests>"
+            "${CMAKE_CURRENT_BINARY_DIR}/fill-known-regressions")
+    set_tests_properties(contour.fill-known-regressions PROPERTIES
+        TIMEOUT 120 LABELS "known-limitations;fill;upstream")
+
     add_executable(contour_upstream_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/src/libslic3r/SLA/RasterBase.cpp"

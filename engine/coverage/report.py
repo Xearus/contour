@@ -114,6 +114,7 @@ def main():
         "system_libraries_instrumented": False,
         "conditional_or_uninstantiated_code_measured": False,
         "known_quality_regressions": regressions,
+        "known_runtime_regressions": upstream.get("known_runtime_regressions", []),
         "unintegrated_test_candidates": upstream.get("unintegrated_test_candidates", []),
         "gcovr_version": subprocess.check_output(["gcovr", "--version"], text=True).splitlines()[0],
         "subsystems": groups,
@@ -153,6 +154,8 @@ def main():
         "Inline/header function counts are gcovr counts, not a count of API features.",
         f"{len(regressions)} inherited quality-test failure(s) remain explicitly tracked,",
         "not validated behavior; see upstream-known-regression.xml and scope.json.",
+        f"{len(result['known_runtime_regressions'])} runtime failure(s) remain exact-characterized; "
+        "see the known-regression artifacts and scope.json.",
         "Unintegrated inherited test candidates and their unresolved findings are listed in scope.json.",
         "No coverage threshold is imposed on this first baseline.",
     ]

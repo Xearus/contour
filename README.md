@@ -222,6 +222,14 @@ layers, and elephant-foot compensation. All compare physical extrusion geometry
 to an off/control configuration; seven mutation checks remove or substitute the
 feature and are rejected by independent coordinate/continuity assertions.
 
+The pattern wave expands that matrix with normal-support interface patterns
+(`rectilinear` and `concentric`), support-base patterns (`rectilinear` and
+`honeycomb`), and `grid`/`cubic` sparse infill. Each check distinguishes
+direction families or progressive loop spans from positive deposited moves and
+retains a disabled control. The recovered mutable-priority-queue suite adds
+five cases and 46,803 assertions covering addressing, queue order, rescheduling,
+and complex pop behavior.
+
 The original unit suite also now covers TriangleSelector paint stream truncation
 and integer overflow, PNG signature/resolution/pixel round trips, current config
 INI/flow/tool-change/bed-shape behavior, and Emboss line/font shaping. The two
@@ -301,6 +309,13 @@ configuration (+127), geometry (+105), extrusion/fill (+56), and the layer
 pipeline (+50). The denominator increases because recovered tests instantiate
 and execute an additional production translation unit; uncovered files remain
 included.
+
+The first 100%-campaign wave reached **29.95% lines**, **39.71% functions**, and
+**15.01% branches** (45,349/151,404 core lines). It executes 606 additional core
+lines: 543 in `core/other` and 64 in extrusion/fill, while the
+mutable-priority-queue tests instantiate 501 additional executable header
+lines. Raw percentage therefore moves slowly even when hundreds of real lines
+are newly exercised; instantiated template code remains in the denominator.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

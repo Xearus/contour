@@ -113,6 +113,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_png_io.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_timeutils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_debounce.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_mutable_priority_queue.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_optimizers.cpp")
     target_include_directories(contour_upstream_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
     target_compile_definitions(contour_upstream_tests PRIVATE

@@ -71,7 +71,8 @@
     "tests/libslic3r/test_triangle_selector.cpp",
     "tests/libslic3r/test_png_io.cpp",
     "tests/libslic3r/test_config.cpp (current cases only)",
-    "tests/libslic3r/test_emboss.cpp"
+    "tests/libslic3r/test_emboss.cpp",
+    "tests/libslic3r/test_mutable_priority_queue.cpp"
   ],
   "known_quality_regressions": [
     {

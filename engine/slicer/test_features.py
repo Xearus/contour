@@ -446,6 +446,112 @@ class FeatureTests(unittest.TestCase):
                            sum(move.extrusion for move in hollow))
         return infill
 
+    def test_support_interface_patterns_change_deposited_geometry(self):
+        write_boxes(self.model, [
+            (26, 20, 0, 30, 30, 3), (20, 20, 3, 36, 30, 4),
+        ])
+        common = (
+            "enable_support = 1\nsupport_type = normal(auto)\n"
+            "support_on_build_plate_only = 1\nsupport_top_z_distance = 0.2\n"
+            "support_interface_top_layers = 2\n")
+        disabled = self.slice(
+            "enable_support = 1\nsupport_type = normal(auto)\n"
+            "support_on_build_plate_only = 1\nsupport_top_z_distance = 0.2\n"
+            "support_interface_top_layers = 0\n")
+        rectilinear = self.slice(
+            common + "support_interface_pattern = rectilinear\n")
+        concentric = self.slice(
+            common + "support_interface_pattern = concentric\n")
+
+        def interfaces(moves):
+            return [move for move in moves if move.role == "Support interface"]
+
+        self.assertFalse(interfaces(disabled))
+        rectilinear_interface = interfaces(rectilinear)
+        concentric_interface = interfaces(concentric)
+        self.assertTrue(rectilinear_interface)
+        self.assertTrue(concentric_interface)
+        for selected in (rectilinear_interface, concentric_interface):
+            self.assertTrue(all(2 < move.end[2] <= 2.80001 for move in selected))
+            self.assertTrue(any(
+                (move.start[0] + move.end[0]) / 2 < 25.5
+                for move in selected))
+            self.assertTrue(any(
+                (move.start[0] + move.end[0]) / 2 > 30.5
+                for move in selected))
+
+        def long_path_lengths(moves):
+            return {
+                round(math.dist(move.start, move.end), 1)
+                for move in moves
+                if math.dist(move.start, move.end) > 1
+            }
+
+        # Rectilinear interfaces repeat one span across each footprint. The
+        # concentric offsets yield a ladder of progressively sized spans.
+        rectilinear_lengths = long_path_lengths(rectilinear_interface)
+        concentric_lengths = long_path_lengths(concentric_interface)
+        self.assertLessEqual(len(rectilinear_lengths), 3)
+        self.assertGreaterEqual(len(concentric_lengths), 6)
+        self.assertGreater(len(concentric_lengths), len(rectilinear_lengths))
+
+    def test_support_base_patterns_change_actual_footprint_paths(self):
+        write_boxes(self.model, [
+            (26, 20, 0, 30, 30, 3), (20, 20, 3, 36, 30, 4),
+        ])
+        common = (
+            "enable_support = 1\nsupport_type = normal(auto)\n"
+            "support_on_build_plate_only = 1\nsupport_top_z_distance = 0.2\n"
+            "support_interface_top_layers = 0\n"
+            "support_base_pattern_spacing = 1\n")
+        disabled = self.slice("enable_support = 0\n")
+        rectilinear = self.slice(
+            common + "support_base_pattern = rectilinear\n")
+        honeycomb = self.slice(
+            common + "support_base_pattern = honeycomb\n")
+
+        def support_base(moves):
+            return [move for move in moves
+                    if move.role == "Support" and move.end[2] <= 2.60001]
+
+        self.assertFalse(any(move.role.startswith("Support") for move in disabled))
+        rectilinear_base = support_base(rectilinear)
+        honeycomb_base = support_base(honeycomb)
+        self.assertTrue(rectilinear_base)
+        self.assertTrue(honeycomb_base)
+        for selected in (rectilinear_base, honeycomb_base):
+            for side in (lambda x: x < 25.5, lambda x: x > 30.5):
+                self.assertTrue(any(
+                    side((move.start[0] + move.end[0]) / 2)
+                    and 20 <= (move.start[1] + move.end[1]) / 2 <= 30
+                    for move in selected))
+            self.assertTrue(any(move.extrusion > 0 for move in selected))
+
+        rectilinear_diagonals = [
+            move for move in rectilinear_base
+            if math.dist(move.start, move.end) > 0.5
+            and abs(move.end[0] - move.start[0]) > 0.1
+            and abs(move.end[1] - move.start[1]) > 0.1
+        ]
+        honeycomb_diagonals = [
+            move for move in honeycomb_base
+            if math.dist(move.start, move.end) > 0.3
+            and abs(move.end[0] - move.start[0]) > 0.1
+            and abs(move.end[1] - move.start[1]) > 0.1
+        ]
+        self.assertFalse(rectilinear_diagonals)
+        self.assertGreater(len(honeycomb_diagonals), 10)
+        angles = {
+            round(min(angle, 180 - angle), 1)
+            for move in honeycomb_diagonals
+            for angle in (
+                math.degrees(math.atan2(
+                    abs(move.end[1] - move.start[1]),
+                    abs(move.end[0] - move.start[0]))),
+            )
+        }
+        self.assertTrue(any(45 < angle < 75 for angle in angles))
+
     def test_rectilinear_infill_contains_long_diagonal_deposition(self):
         infill = self.check_infill("zig-zag")
         diagonals = [move for move in infill
@@ -484,6 +590,38 @@ class FeatureTests(unittest.TestCase):
                                 for angle in diagonal_angles))
             self.assertGreater(sum(abs(angle - expected) < 0.1
                                   for angle in diagonal_angles), 20)
+
+    def test_grid_and_cubic_infill_add_distinct_positive_path_geometry(self):
+        grid = self.check_infill("grid")
+        cubic = self.check_infill("cubic")
+
+        grid_long = [move for move in grid
+                     if math.dist(move.start, move.end) > 0.5]
+        cubic_long = [move for move in cubic
+                      if math.dist(move.start, move.end) > 0.5]
+        self.assertTrue(grid_long)
+        self.assertTrue(cubic_long)
+
+        def angles(moves):
+            return [
+                math.degrees(math.atan2(
+                    move.end[1] - move.start[1],
+                    move.end[0] - move.start[0])) % 180
+                for move in moves
+            ]
+
+        grid_angles = angles(grid_long)
+        cubic_angles = angles(cubic_long)
+        for expected in (45, 135):
+            self.assertGreater(
+                sum(abs(angle - expected) < 0.1 for angle in grid_angles), 20)
+        for expected in (45, 105, 165):
+            self.assertGreater(
+                sum(abs(angle - expected) < 0.1 for angle in cubic_angles), 20)
+        self.assertLess(
+            sum(abs(angle - 105) < 0.1 for angle in grid_angles), 5)
+        self.assertLess(
+            sum(abs(angle - 135) < 0.1 for angle in cubic_angles), 5)
 
     def test_gyroid_infill_has_curved_paths_not_only_straight_hatching(self):
         infill = self.check_infill("gyroid")

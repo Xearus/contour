@@ -104,16 +104,31 @@ if(BUILD_TESTING)
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
         TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
     target_link_libraries(contour_current_formats_tests PRIVATE libslic3r)
-    add_test(NAME contour.current-formats COMMAND contour_current_formats_tests
-        "Bambu 3MF loader reads the bundled box fixture")
+    add_test(NAME contour.current-formats COMMAND contour_current_formats_tests)
     set_tests_properties(contour.current-formats PROPERTIES
         TIMEOUT 120 LABELS "format;operation;current-api")
-    add_test(NAME contour.bambu-3mf-store-known-crash
-        COMMAND "${Python3_EXECUTABLE}"
-            "${CONTOUR_UPSTREAM_DIR}/engine/tests/check_format_store_crash.py"
-            "$<TARGET_FILE:contour_current_formats_tests>")
-    set_tests_properties(contour.bambu-3mf-store-known-crash PROPERTIES
-        TIMEOUT 120 LABELS "known-limitations;format;3mf")
+    add_executable(contour_nozzle_inventory_tests
+        "${CONTOUR_UPSTREAM_DIR}/tests/nozzle_inventory/nozzle_inventory_tests.cpp")
+    target_include_directories(contour_nozzle_inventory_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_nozzle_inventory_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_nozzle_inventory_tests PRIVATE libslic3r)
+    add_test(NAME contour.nozzle-inventory COMMAND contour_nozzle_inventory_tests)
+    set_tests_properties(contour.nozzle-inventory PROPERTIES
+        TIMEOUT 120 LABELS "preset;configuration")
+
+    add_executable(contour_current_support_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support.cpp")
+    target_include_directories(contour_current_support_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_support_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_support_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-support COMMAND contour_current_support_tests)
+    set_tests_properties(contour.current-support PROPERTIES
+        TIMEOUT 300 LABELS "support;pipeline")
 
     add_executable(contour_fill_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"

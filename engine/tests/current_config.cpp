@@ -83,3 +83,21 @@ TEST_CASE("Current skirt distance responds to loop count and line width", "[Conf
     config.set("skirt_loops", 0);
     REQUIRE(get_real_skirt_dist(config) == 0.0);
 }
+
+TEST_CASE("Every current print option round-trips through its string form",
+          "[Config][Current]")
+{
+    DynamicPrintConfig source = current_defaults();
+    size_t checked = 0;
+    for (const std::string &key : source.keys()) {
+        const ConfigOption *option = source.option(key);
+        REQUIRE(option != nullptr);
+        DynamicPrintConfig restored = current_defaults();
+        const std::string serialized = option->serialize();
+        INFO(key);
+        REQUIRE_NOTHROW(restored.set_deserialize_strict(key, serialized));
+        REQUIRE(restored.option(key)->serialize() == serialized);
+        ++checked;
+    }
+    REQUIRE(checked > 500);
+}

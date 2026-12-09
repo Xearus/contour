@@ -324,6 +324,14 @@ geometry 323 and `core/other` 93. It adds 33 conformal/radial fill cases with
 920 passing assertions, a real Bambu 3MF fixture load, exact fill/3MF runtime
 failure characterizations, and seam/crossing/retraction/cooling G-code controls.
 
+The following support/preset/fix wave reaches **36.31% lines**, **46.91%**
+functions, and **18.71% branches** (54,992/151,445 core lines). It adds current
+support/raft/wipe contracts, nozzle-inventory preset coverage, exhaustive
+round trips for all current print-option string forms, and a production fix for
+Bambu 3MF store: cloned generic enum options now retain their enum key maps.
+The store/load test verifies mesh count, dimensions and placement instead of
+characterizing a crash.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

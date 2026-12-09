@@ -128,11 +128,12 @@
       "source": "tests/fff_print/test_fill.cpp:1283",
       "case": "Fill: conformal orthogonal uses offset loops on odd layers",
       "status": "Original assertion closed >= 1 fails; exact JUnit mismatch is characterized."
-    },
+    }
+  ],
+  "source_fixes": [
     {
-      "source": "engine/tests/current_formats.cpp",
-      "case": "Bambu 3MF store writes complete box geometry and placement",
-      "status": "store_bbs_3mf writes a nonempty project successfully, then the test process terminates with SIGSEGV; isolated crash characterization."
+      "path": "src/libslic3r/Config.cpp",
+      "reason": "Restore enum definition metadata after cloning ConfigOptionEnumsGeneric and ConfigOptionEnumsGenericNullable into DynamicConfig, fixing Bambu 3MF JSON serialization SIGSEGV."
     }
   ],
   "cross_references": {

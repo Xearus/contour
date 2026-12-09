@@ -1660,8 +1660,20 @@ void ConfigBase::null_nullables()
 
 DynamicConfig::DynamicConfig(const ConfigBase& rhs, const t_config_option_keys& keys)
 {
-	for (const t_config_option_key& opt_key : keys)
-		this->options[opt_key] = std::unique_ptr<ConfigOption>(rhs.option(opt_key)->clone());
+    const ConfigDef *config_def = rhs.def();
+	for (const t_config_option_key& opt_key : keys) {
+		std::unique_ptr<ConfigOption> option(rhs.option(opt_key)->clone());
+        if (config_def && option->type() == coEnums) {
+            const ConfigOptionDef *option_def = config_def->get(opt_key);
+            if (option_def) {
+                if (auto *enums = dynamic_cast<ConfigOptionEnumsGeneric *>(option.get()))
+                    enums->keys_map = option_def->enum_keys_map;
+                else if (auto *enums = dynamic_cast<ConfigOptionEnumsGenericNullable *>(option.get()))
+                    enums->keys_map = option_def->enum_keys_map;
+            }
+        }
+		this->options[opt_key] = std::move(option);
+    }
 }
 
 bool DynamicConfig::operator==(const DynamicConfig &rhs) const

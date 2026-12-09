@@ -92,6 +92,8 @@ TEST_CASE("Bambu 3MF store writes complete box geometry and placement",
     ModelObject *object = source.add_object();
     object->add_volume(make_cube(8.0, 13.0, 21.0));
     object->add_instance()->set_offset(Vec3d(17.0, -4.0, 0.0));
+    const Vec3d source_placement =
+        object->instance_bounding_box(size_t(0)).min;
 
     DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
     const boost::filesystem::path output = output_3mf_path("roundtrip");
@@ -109,5 +111,17 @@ TEST_CASE("Bambu 3MF store writes complete box geometry and placement",
     REQUIRE(boost::filesystem::file_size(output) > 0);
     REQUIRE(is_bbs_project_3mf(output.string()));
 
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(output, loaded));
+    REQUIRE(loaded.model.objects.size() == 1);
+    const ModelObject *reloaded_object = loaded.model.objects.front();
+    REQUIRE(reloaded_object->volumes.size() == 1);
+    REQUIRE(reloaded_object->instances.size() == 1);
+    REQUIRE(reloaded_object->volumes.front()->mesh().its.indices.size() == 12);
+    require_size(reloaded_object->bounding_box().size(), 8.0, 13.0, 21.0);
+    const Vec3d reloaded_placement =
+        reloaded_object->instance_bounding_box(size_t(0)).min;
+    require_size(reloaded_placement, source_placement.x(), source_placement.y(),
+                 source_placement.z());
 }
 

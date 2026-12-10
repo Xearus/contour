@@ -78,6 +78,17 @@ std::string version_json(const std::string &body)
     return "{\"version\":\"1.0.0\"," + body + "}";
 }
 
+void write_vendor_root(const boost::filesystem::path &root,
+                       const std::string &vendor,
+                       const std::string &process_list = "[]",
+                       const std::string &filament_list = "[]")
+{
+    write_text(root / (vendor + ".json"),
+               "{\"version\":\"1.2.3\",\"name\":\"" + vendor + "\","
+               "\"machine_model_list\":[],\"process_list\":" + process_list + ","
+               "\"filament_list\":" + filament_list + ",\"machine_list\":[]}");
+}
+
 boost::filesystem::path bundled_profiles_path()
 {
     return boost::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
@@ -909,4 +920,427 @@ TEST_CASE("Updating an edited bundled preset affects the applied config",
     bundle.prints.discard_current_changes();
     REQUIRE_FALSE(bundle.prints.current_is_dirty());
     REQUIRE(bundle.full_config(false).opt_int("wall_loops") == 3);
+}
+
+TEST_CASE("Preset aliases drive labels and display names without changing identity",
+          "[Preset][Current]")
+{
+    Preset preset(Preset::TYPE_PRINT, "0.20mm Standard @Example");
+    preset.alias = "Standard";
+    preset.set_dirty();
+
+    REQUIRE(preset.label(false) == Preset::suffix_modified() + "Standard");
+    REQUIRE(preset.label(true) ==
+            Preset::suffix_modified() + "0.20mm Standard @Example");
+    REQUIRE(preset.display_name() == "Standard");
+
+    preset.alias.clear();
+    preset.reset_dirty();
+    REQUIRE(preset.label(false) == "0.20mm Standard @Example");
+    REQUIRE(preset.display_name() == "0.20mm Standard");
+}
+
+TEST_CASE("System JSON presets expose aliases renamed names and default values",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-system-json");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    write_vendor_root(
+        root, "ExampleVendor",
+        "[{\"name\":\"Current Process\",\"sub_path\":\"process/profile.json\"}]");
+    write_text(root / "ExampleVendor" / "process" / "profile.json",
+               "{\"version\":\"1.2.3\",\"name\":\"Current Process @ExampleVendor\","
+               "\"type\":\"process\",\"from\":\"system\",\"setting_id\":\"PROC-1\","
+               "\"instantiation\":\"true\",\"wall_loops\":\"6\"}");
+
+    PresetBundle bundle;
+    const auto result = bundle.load_vendor_configs_from_json(
+        root.string(), "ExampleVendor",
+        PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+        ForwardCompatibilitySubstitutionRule::Disable);
+
+    REQUIRE(result.first.empty());
+    REQUIRE(result.second == 1);
+    AppConfig installed;
+    bundle.load_installed_printers(installed);
+    const Preset *preset =
+        bundle.prints.find_preset("Current Process @ExampleVendor");
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->is_system);
+    REQUIRE(preset->vendor == &bundle.vendors.at("ExampleVendor"));
+    REQUIRE(preset->setting_id == "PROC-1");
+    REQUIRE(preset->alias == "Current Process");
+    REQUIRE(preset->renamed_from ==
+            std::vector<std::string>{"Current Process ExampleVendor"});
+    REQUIRE(bundle.get_preset_name_by_alias(
+                Preset::TYPE_PRINT, "Current Process") ==
+            "Current Process @ExampleVendor");
+    const std::string *renamed =
+        bundle.prints.get_preset_name_renamed(
+            "Current Process ExampleVendor");
+    REQUIRE(renamed != nullptr);
+    REQUIRE(*renamed == "Current Process @ExampleVendor");
+    REQUIRE(bundle.prints.system_preset_names() ==
+            std::vector<std::string>{"Current Process @ExampleVendor",
+                                     "Current Process ExampleVendor"});
+    REQUIRE(preset->config.opt_int("wall_loops") == 6);
+    REQUIRE(preset->config.has("layer_height"));
+}
+
+TEST_CASE("JSON config loading resolves key aliases and legacy keys and drops removed keys",
+          "[Preset][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-legacy-keys");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+    write_text(root / "legacy.json",
+               "{\"inner_wall_speed\":[\"71\"],"
+               "\"wiping_volume\":[\"19\"],"
+               "\"enable_wipe_tower\":\"1\","
+               "\"ams_filament_load_time\":[\"4\"]}");
+
+    DynamicPrintConfig config;
+    std::map<std::string, std::string> values;
+    std::string reason;
+    const ConfigSubstitutions substitutions = config.load_from_json(
+        (root / "legacy.json").string(),
+        ForwardCompatibilitySubstitutionRule::Disable, values, reason);
+
+    REQUIRE(reason.empty());
+    REQUIRE(substitutions.empty());
+    REQUIRE(config.has("inner_wall_speed"));
+    REQUIRE(config.has("filament_prime_volume"));
+    REQUIRE(config.has("enable_prime_tower"));
+    REQUIRE(config.option<ConfigOptionFloatsNullable>("inner_wall_speed")
+                ->values == std::vector<double>{71.0});
+    REQUIRE(config.opt_float("filament_prime_volume", 0) == 19.0);
+    REQUIRE(config.option<ConfigOptionBool>("enable_prime_tower")->value);
+    REQUIRE_FALSE(config.has("wiping_volume"));
+    REQUIRE_FALSE(config.has("ams_filament_load_time"));
+}
+
+TEST_CASE("JSON nullable vectors preserve explicit nil entries",
+          "[Preset][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-nullable");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+    write_text(root / "nullable.json",
+               "{\"filament_retraction_length\":[\"1.5\",\"nil\"],"
+               "\"nozzle_temperature\":[\"220\",\"nil\"]}");
+
+    DynamicPrintConfig config;
+    std::map<std::string, std::string> values;
+    std::string reason;
+    REQUIRE(config
+                .load_from_json((root / "nullable.json").string(),
+                                ForwardCompatibilitySubstitutionRule::Disable,
+                                values, reason)
+                .empty());
+    REQUIRE(reason.empty());
+    const auto *retraction =
+        config.option<ConfigOptionFloatsNullable>(
+            "filament_retraction_length");
+    const auto *temperature =
+        config.option<ConfigOptionIntsNullable>("nozzle_temperature");
+    REQUIRE(retraction->values.size() == 2);
+    REQUIRE(retraction->values.at(0) == 1.5);
+    REQUIRE(retraction->is_nil(1));
+    REQUIRE(temperature->values.size() == 2);
+    REQUIRE(temperature->values.at(0) == 220);
+    REQUIRE(temperature->is_nil(1));
+}
+
+TEST_CASE("Cloud user preset loading validates metadata and allows shared IDs",
+          "[Preset][Current]")
+{
+    PresetCollection presets = make_print_collection();
+    PresetsConfigSubstitutions substitutions;
+    std::map<std::string, std::string> values = {
+        {BBL_JSON_KEY_VERSION, "1.0.0"},
+        {BBL_JSON_KEY_SETTING_ID, "shared-setting"},
+        {BBL_JSON_KEY_USER_ID, "user-1"},
+        {BBL_JSON_KEY_BASE_ID, ""},
+        {"wall_loops", "4"}};
+
+    std::map<std::string, std::string> incomplete = values;
+    incomplete.erase(BBL_JSON_KEY_SETTING_ID);
+    REQUIRE_FALSE(presets.load_user_preset(
+        "Incomplete", std::move(incomplete), substitutions,
+        ForwardCompatibilitySubstitutionRule::Disable));
+    REQUIRE(presets.find_preset("Incomplete") == nullptr);
+
+    REQUIRE(presets.load_user_preset(
+        "Cloud One", values, substitutions,
+        ForwardCompatibilitySubstitutionRule::Disable));
+    REQUIRE(presets.load_user_preset(
+        "Cloud Two", values, substitutions,
+        ForwardCompatibilitySubstitutionRule::Disable));
+    const Preset *one = presets.find_preset("Cloud One");
+    const Preset *two = presets.find_preset("Cloud Two");
+    REQUIRE(one != nullptr);
+    REQUIRE(two != nullptr);
+    REQUIRE(one->is_user());
+    REQUIRE(two->is_user());
+    REQUIRE(one->setting_id == "shared-setting");
+    REQUIRE(two->setting_id == "shared-setting");
+    REQUIRE(one->user_id == "user-1");
+    REQUIRE(one->config.opt_int("wall_loops") == 4);
+    REQUIRE(one->config.has("layer_height"));
+    REQUIRE(substitutions.empty());
+}
+
+TEST_CASE("Cloud user preset refresh rejects older data for the same name",
+          "[Preset][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-cloud-refresh");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+
+    PresetCollection presets = make_print_collection();
+    PresetsConfigSubstitutions substitutions;
+    std::map<std::string, std::string> newer = {
+        {BBL_JSON_KEY_VERSION, "1.0.0"},
+        {BBL_JSON_KEY_SETTING_ID, "cloud-setting"},
+        {BBL_JSON_KEY_USER_ID, "user-1"},
+        {BBL_JSON_KEY_BASE_ID, ""},
+        {BBL_JSON_KEY_UPDATE_TIME, "20"},
+        {"wall_loops", "7"}};
+    REQUIRE(presets.load_user_preset(
+        "Cloud Current", newer, substitutions,
+        ForwardCompatibilitySubstitutionRule::Disable));
+    presets.find_preset("Cloud Current")->file =
+        (root / "Cloud Current.json").string();
+
+    auto older = newer;
+    older[BBL_JSON_KEY_UPDATE_TIME] = "10";
+    older[BBL_JSON_KEY_SETTING_ID] = "replacement-id";
+    older["wall_loops"] = "2";
+    REQUIRE_FALSE(presets.load_user_preset(
+        "Cloud Current", std::move(older), substitutions,
+        ForwardCompatibilitySubstitutionRule::Disable));
+    const Preset *preset = presets.find_preset("Cloud Current");
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->setting_id == "replacement-id");
+    REQUIRE(preset->config.opt_int("wall_loops") == 7);
+    REQUIRE(preset->updated_time == 20);
+}
+
+TEST_CASE("AppConfig set_defaults restores missing values without replacing set values",
+          "[AppConfig][Current]")
+{
+    AppConfig config;
+    config.erase("app", "single_instance");
+    config.set("single_instance", std::string("custom-empty"));
+    config.set_defaults();
+    REQUIRE(config.get("single_instance") == "custom-empty");
+
+    config.erase("app", "single_instance");
+    config.set_defaults();
+    REQUIRE(config.get("single_instance") == "false");
+    REQUIRE_FALSE(config.get_bool("single_instance"));
+
+    config.set_str("custom", "key", "value");
+    config.set_defaults();
+    REQUIRE(config.get("custom", "key") == "value");
+}
+
+TEST_CASE("Vendor JSON profile arrays ignore incomplete entries and apply defaults",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-json-array");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    write_vendor_root(
+        root, "ArrayVendor",
+        "[{\"name\":4,\"sub_path\":false},{\"name\":\"missing-path\"},"
+        "{\"name\":\"Valid\",\"sub_path\":\"process/valid.json\"}]");
+    write_text(root / "ArrayVendor" / "process" / "valid.json",
+               "{\"name\":\"Valid Array Profile\",\"type\":\"process\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"ARRAY-1\",\"wall_loops\":\"3\"}");
+
+    PresetBundle bundle;
+    const auto result = bundle.load_vendor_configs_from_json(
+        root.string(), "ArrayVendor",
+        PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+        ForwardCompatibilitySubstitutionRule::Disable);
+
+    REQUIRE(result.first.empty());
+    REQUIRE(result.second == 1);
+    const Preset *preset = bundle.prints.find_preset("Valid Array Profile");
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->config.opt_int("wall_loops") == 3);
+    REQUIRE(preset->config.has("layer_height"));
+    REQUIRE(preset->config.opt_float("layer_height") ==
+            bundle.prints.default_preset().config.opt_float("layer_height"));
+}
+
+TEST_CASE("Vendor JSON rejects a duplicate name after preserving the first profile",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root(
+        "contour-current-presets-json-duplicate");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    write_vendor_root(
+        root, "DuplicateVendor",
+        "[{\"name\":\"First\",\"sub_path\":\"process/first.json\"},"
+        "{\"name\":\"Second\",\"sub_path\":\"process/second.json\"}]");
+    write_text(root / "DuplicateVendor" / "process" / "first.json",
+               "{\"name\":\"Duplicate Process\",\"type\":\"process\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"DUP-1\"}");
+    write_text(root / "DuplicateVendor" / "process" / "second.json",
+               "{\"name\":\"Duplicate Process\",\"type\":\"process\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"DUP-2\"}");
+
+    PresetBundle bundle;
+    REQUIRE_THROWS_AS(
+        bundle.load_vendor_configs_from_json(
+            root.string(), "DuplicateVendor",
+            PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+            ForwardCompatibilitySubstitutionRule::Disable),
+        ConfigurationError);
+    REQUIRE(bundle.prints.find_preset("Duplicate Process") != nullptr);
+    REQUIRE(bundle.prints.size() == 2);
+}
+
+TEST_CASE("Compatibility replacement modes distinguish never only-if and always",
+          "[Preset][Current]")
+{
+    PresetBundle bundle;
+    DynamicPrintConfig compatible = bundle.prints.default_preset().config;
+    compatible.option<ConfigOptionStrings>("compatible_printers", true)->values =
+        {"Active Printer"};
+    bundle.prints.load_preset("", "Compatible", std::move(compatible), false);
+    DynamicPrintConfig incompatible = bundle.prints.default_preset().config;
+    incompatible.option<ConfigOptionStrings>("compatible_printers", true)
+        ->values = {"Other Printer"};
+    bundle.prints.load_preset("", "Incompatible", std::move(incompatible), true);
+
+    DynamicPrintConfig printer = bundle.printers.default_preset().config;
+    bundle.printers.load_preset("", "Active Printer", std::move(printer), true);
+    const PresetWithVendorProfile active =
+        bundle.printers.get_preset_with_vendor_profile(
+            bundle.printers.get_edited_preset());
+
+    bundle.prints.update_compatible(
+        active, nullptr, PresetSelectCompatibleType::Never);
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Incompatible");
+
+    bundle.prints.get_edited_preset().is_compatible = false;
+    bundle.prints.update_compatible(
+        active, nullptr, PresetSelectCompatibleType::OnlyIfWasCompatible);
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Incompatible");
+
+    bundle.prints.update_compatible(
+        active, nullptr, PresetSelectCompatibleType::Always);
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Compatible");
+}
+
+TEST_CASE("Resetting a bundle without deletion clears memory but retains user files",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-reset-keep");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+
+    PresetBundle bundle;
+    bundle.prints.update_user_presets_directory(root.string(), "process");
+    bundle.prints.get_edited_preset().version = *Semver::parse("1.0.0");
+    bundle.prints.get_edited_preset().config.set("wall_loops", 8);
+    bundle.prints.save_current_preset("Retained");
+    const boost::filesystem::path retained(
+        bundle.prints.path_for_preset(bundle.prints.get_selected_preset()));
+
+    bundle.reset(false);
+
+    REQUIRE(bundle.has_defauls_only());
+    REQUIRE(bundle.vendors.empty());
+    REQUIRE(bundle.filament_presets ==
+            std::vector<std::string>{"Default Filament"});
+    REQUIRE(boost::filesystem::is_regular_file(retained));
+
+    PresetsConfigSubstitutions substitutions;
+    bundle.prints.load_presets(root.string(), "process", substitutions,
+                               ForwardCompatibilitySubstitutionRule::Disable);
+    REQUIRE(bundle.prints.select_preset_by_name("Retained", false));
+    REQUIRE(bundle.prints.get_selected_preset().config.opt_int("wall_loops") ==
+            8);
+}
+
+TEST_CASE("A system load error resets old profiles and exposes no failed vendor",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root("contour-current-presets-reset-error");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+    write_vendor_root(
+        root, "GoodVendor",
+        "[{\"name\":\"Good\",\"sub_path\":\"process/good.json\"}]");
+    write_text(root / "GoodVendor" / "process" / "good.json",
+               "{\"name\":\"Good Process\",\"type\":\"process\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"GOOD-1\"}");
+
+    PresetBundle bundle;
+    bundle.load_vendor_configs_from_json(
+        root.string(), "GoodVendor",
+        PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+        ForwardCompatibilitySubstitutionRule::Disable);
+    write_text(root / "BrokenVendor.json",
+               "{\"version\":\"invalid\",\"process_list\":[]}");
+
+    REQUIRE_THROWS_AS(
+        bundle.load_vendor_configs_from_json(
+            root.string(), "BrokenVendor",
+            PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+            ForwardCompatibilitySubstitutionRule::Disable),
+        ConfigurationError);
+    REQUIRE(bundle.has_defauls_only());
+    REQUIRE(bundle.vendors.empty());
+}
+
+TEST_CASE("Filament-only vendor loading omits process and machine profiles",
+          "[PresetBundle][Current]")
+{
+    const boost::filesystem::path root(
+        "contour-current-presets-filament-only");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    write_vendor_root(
+        root, "FilamentOnlyVendor",
+        "[{\"name\":\"Process\",\"sub_path\":\"process/process.json\"}]",
+        "[{\"name\":\"Filament\",\"sub_path\":\"filament/filament.json\"}]");
+    write_text(root / "FilamentOnlyVendor" / "process" / "process.json",
+               "{\"name\":\"Ignored Process\",\"type\":\"process\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"P-1\"}");
+    write_text(root / "FilamentOnlyVendor" / "filament" / "filament.json",
+               "{\"name\":\"Loaded Filament\",\"type\":\"filament\","
+               "\"from\":\"system\",\"instantiation\":\"true\","
+               "\"setting_id\":\"F-1\",\"filament_id\":\"MATERIAL-1\"}");
+
+    PresetBundle bundle;
+    const auto result = bundle.load_vendor_configs_from_json(
+        root.string(), "FilamentOnlyVendor",
+        PresetBundle::LoadConfigBundleAttribute::LoadFilamentOnly,
+        ForwardCompatibilitySubstitutionRule::Disable);
+
+    REQUIRE(result.second == 1);
+    REQUIRE(bundle.prints.size() == 1);
+    REQUIRE(bundle.filaments.size() == 2);
+    const Preset *filament =
+        bundle.filaments.find_preset("Loaded Filament");
+    REQUIRE(filament != nullptr);
+    REQUIRE(filament->is_user());
+    REQUIRE(filament->filament_id.empty());
 }

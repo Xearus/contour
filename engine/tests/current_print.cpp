@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -37,12 +38,37 @@ DynamicPrintConfig print_config(unsigned int filaments = 2)
         std::vector<std::string>(filaments, "PLA");
     config.option<ConfigOptionStrings>("filament_colour")->values =
         std::vector<std::string>(filaments, "#00AA00");
+    config.option<ConfigOptionStrings>("filament_start_gcode")->values =
+        std::vector<std::string>(filaments);
+    config.option<ConfigOptionStrings>("filament_end_gcode")->values =
+        std::vector<std::string>(filaments);
     std::vector<double> flush(filaments * filaments, 500.);
     for (unsigned int i = 0; i < filaments; ++i)
         flush[i * filaments + i] = 0.;
     config.option<ConfigOptionFloats>("flush_volumes_matrix")->values = flush;
     config.option<ConfigOptionFloats>("flush_multiplier")->values = { 1. };
     config.option<ConfigOptionFloats>("grab_length")->values = { 0. };
+    return config;
+}
+
+DynamicPrintConfig three_tool_print_config()
+{
+    DynamicPrintConfig config = print_config(3);
+    config.option<ConfigOptionEnumsGeneric>("extruder_type", true)->values =
+        { int(etDirectDrive), int(etDirectDrive), int(etDirectDrive) };
+    config.option<ConfigOptionEnumsGeneric>("nozzle_volume_type", true)->values =
+        { int(nvtStandard), int(nvtStandard), int(nvtStandard) };
+    config.option<ConfigOptionStrings>("extruder_variant_list", true)->values =
+        { "Direct Drive Standard", "Direct Drive Standard",
+          "Direct Drive Standard" };
+    config.option<ConfigOptionStrings>("printer_extruder_variant", true)->values =
+        { "Direct Drive Standard", "Direct Drive Standard",
+          "Direct Drive Standard" };
+    config.option<ConfigOptionStrings>("print_extruder_variant", true)->values =
+        { "Direct Drive Standard", "Direct Drive Standard",
+          "Direct Drive Standard" };
+    config.option<ConfigOptionInts>("printer_extruder_id", true)->values = { 1, 2, 3 };
+    config.option<ConfigOptionInts>("print_extruder_id", true)->values = { 1, 2, 3 };
     return config;
 }
 
@@ -189,6 +215,15 @@ float ordinary_retraction_length(const GCodeProcessorResult &result)
         if (move.type == EMoveType::Retract && move.delta_extruder < 0.f)
             shortest = std::min(shortest, -move.delta_extruder);
     return shortest;
+}
+
+bool contains_tool_sequence(const std::vector<unsigned char> &changes,
+                            const std::vector<unsigned char> &sequence)
+{
+    for (size_t start = 0; start + sequence.size() <= changes.size(); ++start)
+        if (std::equal(sequence.begin(), sequence.end(), changes.begin() + start))
+            return true;
+    return false;
 }
 
 } // namespace
@@ -555,4 +590,132 @@ TEST_CASE("Current print rejects a model below the complete printable layer heig
     print.set_status_silent();
     print.set_no_check_flag(true);
     REQUIRE_THROWS_AS(print.process(), Slic3r::SlicingError);
+}
+
+TEST_CASE("Current full print coordinates support priming and three model tools",
+          "[Print][Support][WipeTower][ThreeTools][Current]")
+{
+    DynamicPrintConfig config = three_tool_print_config();
+    config.set("enable_prime_tower", true);
+    config.set("enable_support", true);
+    config.set("single_extruder_multi_material", true);
+    config.set_deserialize_strict("timelapse_type", "1");
+
+    Model model;
+    add_bridge(model, 0, 0.);
+    add_object(model, 1, 70., 1.2);
+    add_object(model, 2, 125., 1.2);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_three_tool_support.gcode");
+
+    REQUIRE(fixture.print.has_wipe_tower());
+    REQUIRE(fixture.print.wipe_tower_data().number_of_toolchanges >= 2);
+    const PrintObject &supported = *fixture.print.objects().front();
+    REQUIRE(std::any_of(supported.support_layers().begin(),
+                        supported.support_layers().end(),
+                        [](const SupportLayer *layer) {
+                            return !layer->support_fills.empty() &&
+                                   layer->support_fills.total_volume() > 0.;
+                        }));
+    for (unsigned char tool = 0; tool < 3; ++tool)
+        CHECK(std::any_of(fixture.result.moves.begin(), fixture.result.moves.end(),
+                          [tool](const auto &move) {
+                              return is_extrusion(move) &&
+                                     move.extruder_id == tool;
+                          }));
+    CHECK(std::all_of(fixture.print.wipe_tower_data().tool_changes.begin(),
+                      fixture.print.wipe_tower_data().tool_changes.end(),
+                      [](const auto &layer) {
+                          return std::all_of(layer.begin(), layer.end(),
+                                             [](const auto &change) {
+                                                 return !change.is_tool_change ||
+                                                        (change.initial_tool >= 0 &&
+                                                         change.new_tool >= 0 &&
+                                                         change.initial_tool !=
+                                                             change.new_tool);
+                                             });
+                      }));
+    require_finite_print_geometry(fixture.print);
+    require_finite_moves(fixture.result);
+}
+
+TEST_CASE("Current full print directly changes three tools without a tower",
+          "[Print][ToolOrdering][ThreeTools][NoTower][Current]")
+{
+    DynamicPrintConfig config = three_tool_print_config();
+    config.set("enable_prime_tower", false);
+    config.option<ConfigOptionInts>("first_layer_print_sequence")->values =
+        { 2, 0, 1 };
+
+    Model model;
+    add_object(model, 0, 0., 0.8);
+    add_object(model, 1, 55., 0.8);
+    add_object(model, 2, 110., 0.8);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_three_tools_no_tower.gcode");
+
+    REQUIRE_FALSE(fixture.print.has_wipe_tower());
+    const auto &first = fixture.print.tool_ordering().front();
+    const std::set<unsigned int> first_tools(first.extruders.begin(),
+                                             first.extruders.end());
+    CHECK(first_tools == std::set<unsigned int>({ 0, 1, 2 }));
+    const auto changes = tool_changes(fixture.result);
+    REQUIRE(changes.size() >= 2);
+    std::set<unsigned char> changed_tools(changes.begin(), changes.end());
+    CHECK(changed_tools.size() >= 3);
+    for (unsigned char tool = 0; tool < 3; ++tool)
+        CHECK(std::any_of(fixture.result.moves.begin(), fixture.result.moves.end(),
+                          [tool](const auto &move) {
+                              return is_extrusion(move) &&
+                                     move.extruder_id == tool;
+                          }));
+    require_finite_print_geometry(fixture.print);
+    require_finite_moves(fixture.result);
+}
+
+TEST_CASE("Current full print emits ordered custom tool events as a sequence",
+          "[Print][CustomGCode][ToolOrdering][Current]")
+{
+    DynamicPrintConfig config = three_tool_print_config();
+    config.set("enable_prime_tower", false);
+
+    Model model;
+    add_object(model, 0, 0., 1.);
+    CustomGCode::Info &custom = model.plates_custom_gcodes[0];
+    custom.mode = CustomGCode::MultiAsSingle;
+    custom.gcodes = {
+        { 0.2, CustomGCode::ToolChange, 2, "", "" },
+        { 0.4, CustomGCode::ToolChange, 3, "", "" },
+        { 0.6, CustomGCode::ToolChange, 1, "", "" },
+    };
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_custom_tools.gcode");
+
+    const auto changes = tool_changes(fixture.result);
+    std::set<unsigned char> parsed_tools;
+    for (const auto &move : fixture.result.moves)
+        if (is_extrusion(move))
+            parsed_tools.insert(move.extruder_id);
+    REQUIRE(changes.size() >= 2);
+    CHECK(contains_tool_sequence(changes, { 2, 0 }));
+    CHECK(parsed_tools == std::set<unsigned char>({ 0, 2 }));
+    for (unsigned char tool : parsed_tools)
+        CHECK(std::any_of(fixture.result.moves.begin(), fixture.result.moves.end(),
+                          [tool](const auto &move) {
+                              return is_extrusion(move) &&
+                                     move.extruder_id == tool;
+                          }));
+    REQUIRE(fixture.print.tool_ordering().layer_tools().size() >= 3);
+    const std::vector<std::pair<double, unsigned int>> events =
+        { { 0.2, 2 }, { 0.4, 3 }, { 0.6, 1 } };
+    for (const auto &[z, tool] : events)
+        CHECK(std::any_of(
+            fixture.print.tool_ordering().layer_tools().begin(),
+            fixture.print.tool_ordering().layer_tools().end(),
+            [z, tool](const LayerTools &layer) {
+                return std::abs(layer.print_z - z) < 1.e-4 &&
+                       layer.extruder_override == tool;
+            }));
+    require_finite_print_geometry(fixture.print);
+    require_finite_moves(fixture.result);
 }

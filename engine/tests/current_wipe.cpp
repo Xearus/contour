@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <set>
 #include <vector>
 
@@ -185,4 +186,47 @@ TEST_CASE("Current wipe tower priming and single-tool generation are no-ops",
     REQUIRE(data.number_of_toolchanges <= 0);
     REQUIRE(data.tool_changes.empty());
     REQUIRE_FALSE(data.priming);
+}
+
+TEST_CASE("Current wipe tower caches finite front-edge priming geometry",
+          "[WipeTower][Priming][Current]")
+{
+    const WipeFixture fixture({0, 1, 2}, wipe_config(3));
+    const WipeTowerData &data = fixture.print.wipe_tower_data();
+
+    REQUIRE(data.priming);
+    REQUIRE_FALSE(data.priming->empty());
+    std::set<int> primed_tools;
+    for (const auto &result : *data.priming) {
+        CHECK(result.priming);
+        CHECK(result.initial_tool >= 0);
+        CHECK(result.new_tool >= 0);
+        CHECK_FALSE(result.gcode.empty());
+        CHECK_FALSE(result.extrusions.empty());
+        primed_tools.insert(result.new_tool);
+        for (const auto &extrusion : result.extrusions) {
+            CHECK(std::isfinite(extrusion.pos.x()));
+            CHECK(std::isfinite(extrusion.pos.y()));
+            CHECK(std::isfinite(extrusion.width));
+            CHECK(extrusion.width >= 0.f);
+        }
+    }
+    CHECK(primed_tools.size() >= 2);
+}
+
+TEST_CASE("Current multi-tool print omits wipe data when tower is disabled",
+          "[WipeTower][NoTower][Current]")
+{
+    DynamicPrintConfig config = wipe_config(3);
+    config.set("enable_prime_tower", false);
+    const WipeFixture fixture({0, 1, 2}, config);
+    const WipeTowerData &data = fixture.print.wipe_tower_data();
+
+    REQUIRE_FALSE(fixture.print.has_wipe_tower());
+    CHECK(data.number_of_toolchanges <= 0);
+    CHECK(data.tool_changes.empty());
+    CHECK_FALSE(data.final_purge);
+    CHECK_FALSE(data.priming);
+    CHECK(data.used_filament.empty());
+    CHECK(data.depth == 0.f);
 }

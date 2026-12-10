@@ -15,11 +15,12 @@ namespace {
 class ProcessorHarness
 {
 public:
-    explicit ProcessorHarness(unsigned int filaments = 1)
+    explicit ProcessorHarness(unsigned int filaments = 1,
+                              GCodeFlavor flavor = gcfMarlinFirmware)
     {
         FullPrintConfig config = FullPrintConfig::defaults();
         config.filament_diameter.values.assign(filaments, 1.75);
-        config.gcode_flavor.value = gcfMarlinFirmware;
+        config.gcode_flavor.value = flavor;
         processor.apply_config(config);
     }
 
@@ -572,5 +573,155 @@ TEST_CASE("Processor treats unsupported display and progress commands as noops",
     CHECK(result.print_statistics.total_filament_changes == 0);
     CHECK(result.print_statistics.total_volumes_per_extruder.empty());
     CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor keeps relative arc centers anchored to the start point",
+          "[GCodeProcessor][Arc][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G90\n"
+        "M83\n"
+        "G1 X4 Y6 Z0.2 F600\n"
+        "G91\n"
+        "G3 X-4 Y4 I-4 J0 E0.5 F300\n"
+        "G2 X4 Y-4 I4 J0 E0.25 F300\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[2].move_path_type == EMovePathType::Arc_move_ccw);
+    CHECK(result.moves[2].position.isApprox(Vec3f(0.0f, 10.0f, 0.2f)));
+    CHECK(result.moves[2].arc_center_position.isApprox(Vec3f(0.0f, 6.0f, 0.2f)));
+    CHECK(result.moves[2].delta_extruder == Approx(0.5f));
+    CHECK(result.moves[3].move_path_type == EMovePathType::Arc_move_cw);
+    CHECK(result.moves[3].position.isApprox(Vec3f(4.0f, 6.0f, 0.2f)));
+    CHECK(result.moves[3].arc_center_position.isApprox(Vec3f(4.0f, 10.0f, 0.2f)));
+    CHECK(result.moves[3].delta_extruder == Approx(0.25f));
+    CHECK_FALSE(result.moves[2].interpolation_points.empty());
+    CHECK_FALSE(result.moves[3].interpolation_points.empty());
+    require_finite(result);
+}
+
+TEST_CASE("Processor rejects invalid arc forms without disturbing later motion",
+          "[GCodeProcessor][Malformed][Arc][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G1 X5 Y5 Z0.2 F600\n"
+        "G3 X20 Y20 F600\n"
+        "G2 X5 Y5 P2 I5 J0 F600\n"
+        "G3 X7 Y8 I0 J0 F600\n"
+        "G1 X9 Y10 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].position.isApprox(Vec3f(5.0f, 5.0f, 0.2f)));
+    CHECK(result.moves[2].position.isApprox(Vec3f(9.0f, 10.0f, 0.2f)));
+    CHECK(result.moves[2].move_path_type != EMovePathType::Arc_move_cw);
+    CHECK(result.moves[2].move_path_type != EMovePathType::Arc_move_ccw);
+    CHECK(result.moves[2].delta_extruder == Approx(0.0f));
+    require_finite(result);
+}
+
+TEST_CASE("Processor handles firmware-specific tool selection M codes",
+          "[GCodeProcessor][MCode][Tool][Current]")
+{
+    ProcessorHarness sailfish(2, gcfSailfish);
+    const auto &sailfish_result =
+        sailfish.process("M108 T1\nM108\nG1 X1 F600\n");
+    REQUIRE(sailfish_result.moves.size() == 3);
+    CHECK(sailfish_result.moves[1].type == EMoveType::Tool_change);
+    CHECK(sailfish_result.moves[1].extruder_id == 1);
+    CHECK(sailfish_result.moves[2].extruder_id == 1);
+
+    ProcessorHarness makerware(2, gcfMakerWare);
+    const auto &makerware_result =
+        makerware.process("M135 T1\nM135 Tbad\nG1 X2 F600\n");
+    REQUIRE(makerware_result.moves.size() == 3);
+    CHECK(makerware_result.moves[1].type == EMoveType::Tool_change);
+    CHECK(makerware_result.moves[1].extruder_id == 1);
+    CHECK(makerware_result.moves[2].position.isApprox(Vec3f(2.0f, 0.0f, 0.0f)));
+    require_finite(sailfish_result);
+    require_finite(makerware_result);
+}
+
+TEST_CASE("Processor snapshots virtual temperature and malformed fan state",
+          "[GCodeProcessor][MCode][State][Current]")
+{
+    ProcessorHarness harness(2);
+    const auto &result = harness.process(
+        "M106 S255\n"
+        "M106 P2 S153\n"
+        "M106 P9 Sbad\n"
+        "VM104 I1 S235\n"
+        "VM109 S205\n"
+        "G1 X4 F600\n"
+        "T1\n"
+        "G1 X8 F600\n"
+        "M107 P9\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[1].fan_speed == Approx(100.0f));
+    CHECK(result.moves[1].additional_fan_speed == Approx(60.0f));
+    CHECK(result.moves[1].temperature == Approx(205.0f));
+    CHECK(result.moves[2].type == EMoveType::Tool_change);
+    CHECK(result.moves[2].temperature == Approx(235.0f));
+    CHECK(result.moves[3].temperature == Approx(235.0f));
+    CHECK(result.moves[3].fan_speed == Approx(100.0f));
+    CHECK(result.moves[3].additional_fan_speed == Approx(60.0f));
+    require_finite(result);
+}
+
+TEST_CASE("Processor applies only numeric recognized line comment tags",
+          "[GCodeProcessor][Comments][Current]")
+{
+    ProcessorHarness harness;
+    harness.processor.detect_layer_based_on_tag(true);
+    const auto &result = harness.process(
+        "; not a producer tag\n"
+        "M83\n"
+        "; LAYER_HEIGHT:bad\n"
+        "; LINE_WIDTH:nan\n"
+        "; CHANGE_LAYER trailing text\n"
+        "; FEATURE: unknown\n"
+        "G1 X5 Z0.2 E1 F600 ; FEATURE: ignored inline\n"
+        "; CHANGE_LAYER\n"
+        "; LAYER_HEIGHT: 0.25\n"
+        "; LINE_WIDTH: 0.4\n"
+        "G1 X10 Z0.25 E1 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    REQUIRE(result.spiral_vase_layers.size() == 1);
+    CHECK(result.spiral_vase_layers[0].first == Approx(0.25f));
+    CHECK(result.moves[1].extrusion_role == erNone);
+    CHECK(result.moves[1].width != Approx(0.4f));
+    CHECK(result.moves[2].extrusion_role == erNone);
+    CHECK(result.moves[2].height == Approx(0.25f));
+    CHECK(result.moves[2].width == Approx(0.4f));
+    require_finite(result);
+}
+
+TEST_CASE("Processor keeps malformed custom markers and position branches finite",
+          "[GCodeProcessor][Malformed][MCode][Comments][Current]")
+{
+    ProcessorHarness harness(2);
+    const auto &result = harness.process(
+        "G1 X3 Y4 Z0.2 F600\n"
+        "M104\n"
+        "M106 Sbad\n"
+        "M109 Sbad\n"
+        "M221 T1 S200\n"
+        "M1020 Sbad\n"
+        "; COLOR_CHANGE,Tbad,#123456\n"
+        "; COLOR_CHANGE,T9,#zzzzzz\n"
+        "; PAUSE_PRINTING trailing text\n"
+        "G1 X6 Y8 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].position.isApprox(Vec3f(3.0f, 4.0f, 0.2f)));
+    CHECK(result.moves[2].position.isApprox(Vec3f(6.0f, 8.0f, 0.2f)));
+    CHECK(result.moves[2].temperature == Approx(0.0f));
+    CHECK(result.moves[2].fan_speed == Approx(100.0f));
+    CHECK(result.custom_gcode_per_print_z.empty());
+    CHECK(result.print_statistics.total_filament_changes == 0);
     require_finite(result);
 }

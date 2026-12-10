@@ -356,6 +356,14 @@ support to 16 cases, and direct Print ordering/export to eight cases with
 89,572 assertions. G-code line coverage reaches 52.97%, support 54.27%, and
 configuration 64.34%; zero-hit files fall from 254 to 251 without exclusions.
 
+The operations/multimaterial deepening reaches **43.73% lines**, **53.28%**
+functions, and **23.46% branches** (66,250/151,507 core lines). It adds 5,227
+executed core lines through 15 3MF cases/194 assertions, 41 preset cases/468
+assertions, 20 processor cases/1,297 assertions, 12 direct Print/support cases,
+and model cut, paint reproject, and multi-material segmentation round trips.
+Layer/pipeline coverage rises to 41.91%, G-code to 53.12%, and zero-hit files
+fall from 251 to 242.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

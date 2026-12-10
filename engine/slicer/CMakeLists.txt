@@ -142,6 +142,30 @@ if(BUILD_TESTING)
     set_tests_properties(contour.current-print PROPERTIES
         TIMEOUT 600 LABELS "gcode;ordering;pipeline;current-api")
 
+    add_executable(contour_current_operations_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_operations.cpp")
+    target_include_directories(contour_current_operations_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_operations_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_operations_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-operations COMMAND contour_current_operations_tests)
+    set_tests_properties(contour.current-operations PROPERTIES
+        TIMEOUT 180 LABELS "geometry;operation;current-api")
+
+    add_executable(contour_current_multimaterial_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_multimaterial.cpp")
+    target_include_directories(contour_current_multimaterial_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_multimaterial_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_multimaterial_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-multimaterial COMMAND contour_current_multimaterial_tests)
+    set_tests_properties(contour.current-multimaterial PROPERTIES
+        TIMEOUT 600 LABELS "model;paint;multimaterial;current-api")
+
     add_executable(contour_current_gcode_processor_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_gcode_processor.cpp")

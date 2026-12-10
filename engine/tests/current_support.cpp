@@ -5,6 +5,7 @@
 #include "libslic3r/TriangleMesh.hpp"
 
 #include <algorithm>
+#include <utility>
 
 using namespace Slic3r;
 
@@ -29,6 +30,35 @@ void add_bridge(Model &model, double offset_x = 0.)
     object->add_volume(beam);
     object->add_instance();
     object->instances.front()->set_offset(Vec3d(offset_x, 0., 0.));
+}
+
+void add_perforated_overhang(Model &model)
+{
+    ModelObject *object = model.add_object();
+
+    TriangleMesh floor = make_cube(20., 20., 2.);
+    TriangleMesh roof = make_cube(20., 20., 2.);
+    roof.translate(Vec3f(0., 0., 12.));
+    object->add_volume(floor);
+    object->add_volume(roof);
+
+    for (const Vec3f &offset : {
+             Vec3f(0., 0., 2.), Vec3f(16., 0., 2.),
+             Vec3f(0., 16., 2.), Vec3f(16., 16., 2.) }) {
+        TriangleMesh pillar = make_cube(4., 4., 10.);
+        pillar.translate(offset);
+        object->add_volume(pillar);
+    }
+    object->add_instance();
+}
+
+void add_bridge_with_enforcer(Model &model)
+{
+    add_bridge(model);
+    ModelObject *object = model.objects.front();
+    TriangleMesh enforcer = make_cube(12., 3., 4.);
+    enforcer.translate(Vec3f(4., 0.5, 8.));
+    object->add_volume(std::move(enforcer), ModelVolumeType::SUPPORT_ENFORCER);
 }
 
 void set_support_filaments(
@@ -97,6 +127,54 @@ void require_generated_support(const PrintObject &object)
         return !layer->support_fills.empty()
             && layer->support_fills.total_volume() > 0.;
     }));
+}
+
+void process_print(Print &print, Model &model, DynamicPrintConfig &config)
+{
+    print.apply(model, config);
+    print.set_status_silent();
+    print.set_no_check_flag(true);
+    print.process();
+}
+
+bool has_support_role(const SupportLayer &layer, ExtrusionRole role)
+{
+    const ExtrusionEntityCollection flattened = layer.support_fills.flatten();
+    return std::any_of(flattened.entities.begin(), flattened.entities.end(),
+        [role](const ExtrusionEntity *entity) { return entity->role() == role; });
+}
+
+bool has_support_role(const PrintObject &object, ExtrusionRole role)
+{
+    ConstSupportLayerPtrsAdaptor layers = object.support_layers();
+    return std::any_of(layers.begin(), layers.end(),
+        [role](const SupportLayer *layer) { return has_support_role(*layer, role); });
+}
+
+double total_support_volume(const PrintObject &object)
+{
+    double volume = 0.;
+    for (const SupportLayer *layer : object.support_layers())
+        volume += layer->support_fills.total_volume();
+    return volume;
+}
+
+void require_valid_support(const Print &print)
+{
+    REQUIRE_FALSE(print.objects().empty());
+    const PrintObject &object = *print.objects().front();
+    ConstSupportLayerPtrsAdaptor layers = object.support_layers();
+    REQUIRE_FALSE(layers.empty());
+    REQUIRE(total_support_volume(object) > 0.);
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const SupportLayer &layer = *layers[i];
+        REQUIRE(layer.print_z > 0.);
+        REQUIRE(layer.height > 0.);
+        if (!layer.support_fills.empty())
+            REQUIRE(layer.support_fills.total_volume() > 0.);
+        if (i > 0)
+            REQUIRE(layer.print_z > layers[i - 1]->print_z);
+    }
 }
 
 } // namespace
@@ -185,4 +263,187 @@ TEST_CASE("Current cross-filament support generates tower and all object support
     for (const PrintObject *object : print.objects())
         require_generated_support(*object);
     REQUIRE(print.wipe_tower_data().number_of_toolchanges > 0);
+}
+
+TEST_CASE("Current support disabled leaves a perforated overhang unsupported",
+          "[Support][Current]")
+{
+    Model model;
+    add_perforated_overhang(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", false);
+    config.set("raft_layers", 0);
+
+    Print print;
+    process_print(print, model, config);
+
+    REQUIRE_FALSE(print.objects().empty());
+    REQUIRE(print.objects().front()->support_layers().empty());
+    REQUIRE(total_support_volume(*print.objects().front()) == 0.);
+}
+
+TEST_CASE("Current normal support generates perforated overhang interfaces",
+          "[Support][Current]")
+{
+    Model model;
+    add_perforated_overhang(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set_deserialize_strict("support_type", "normal(auto)");
+    config.set_deserialize_strict("support_style", "grid");
+    config.set_deserialize_strict("support_base_pattern", "rectilinear-grid");
+    config.set("support_base_pattern_spacing", 1.5);
+    config.set_deserialize_strict("support_interface_pattern", "rectilinear_interlaced");
+    config.set("support_interface_spacing", 0.1);
+    config.set("support_interface_top_layers", 2);
+    config.set("support_interface_bottom_layers", 1);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterialInterface));
+}
+
+TEST_CASE("Current manual normal support respects support enforcer volume",
+          "[Support][Current]")
+{
+    Model model;
+    add_bridge_with_enforcer(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set_deserialize_strict("support_type", "normal(manual)");
+    config.set_deserialize_strict("support_style", "snug");
+    config.set_deserialize_strict("support_base_pattern", "rectilinear");
+    config.set_deserialize_strict("support_interface_pattern", "concentric");
+    config.set("support_interface_top_layers", 1);
+    config.set("support_interface_spacing", 0.);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterialInterface));
+}
+
+TEST_CASE("Current manual tree support generates from an enforcer",
+          "[Support][Current]")
+{
+    Model model;
+    add_bridge_with_enforcer(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set_deserialize_strict("support_type", "tree(manual)");
+    config.set_deserialize_strict("support_style", "tree_strong");
+    config.set_deserialize_strict("support_interface_pattern", "rectilinear");
+    config.set("support_interface_top_layers", 2);
+    config.set("support_interface_spacing", 0.15);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterialInterface));
+}
+
+TEST_CASE("Current automatic tree support honors differing layer heights",
+          "[Support][Current]")
+{
+    Model model;
+    add_perforated_overhang(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set("layer_height", 0.15);
+    config.set("initial_layer_print_height", 0.3);
+    config.set("independent_support_layer_height", true);
+    config.set_deserialize_strict("support_type", "tree(auto)");
+    config.set_deserialize_strict("support_style", "tree_hybrid");
+    config.set_deserialize_strict("support_base_pattern", "rectilinear-grid");
+    config.set_deserialize_strict("support_interface_pattern", "grid");
+    config.set("support_interface_spacing", 0.25);
+    config.set("support_interface_top_layers", 3);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    const PrintObject &object = *print.objects().front();
+    REQUIRE(object.support_layers().front()->print_z == Approx(0.3));
+    REQUIRE(std::any_of(object.support_layers().begin(), object.support_layers().end(),
+        [](const SupportLayer *layer) {
+            return std::abs(layer->height - 0.15) > EPSILON;
+        }));
+    REQUIRE(has_support_role(object, erSupportMaterialInterface));
+}
+
+TEST_CASE("Current organic tree support generates sparse nonempty geometry",
+          "[Support][Current]")
+{
+    Model model;
+    add_bridge(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set_deserialize_strict("support_type", "tree(auto)");
+    config.set_deserialize_strict("support_style", "tree_organic");
+    config.set_deserialize_strict("support_base_pattern", "lightning");
+    config.set("support_base_pattern_spacing", 3.0);
+    config.set_deserialize_strict("support_interface_pattern", "concentric");
+    config.set("support_interface_top_layers", 1);
+    config.set("support_interface_spacing", 0.2);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
+}
+
+TEST_CASE("Current support with zero interface layers emits base fill only",
+          "[Support][Current]")
+{
+    Model model;
+    add_bridge(model);
+    DynamicPrintConfig config = support_defaults();
+    config.set("enable_support", true);
+    config.set_deserialize_strict("support_type", "normal(auto)");
+    config.set_deserialize_strict("support_base_pattern", "honeycomb");
+    config.set("support_base_pattern_spacing", 1.0);
+    config.set("support_interface_top_layers", 0);
+    config.set("support_interface_bottom_layers", 0);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    const PrintObject &object = *print.objects().front();
+    REQUIRE(has_support_role(object, erSupportMaterial));
+    REQUIRE_FALSE(has_support_role(object, erSupportMaterialInterface));
+}
+
+TEST_CASE("Current support builds a five-layer raft above the model layer grid",
+          "[Support][Current]")
+{
+    Model model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(20., 20., 4.));
+    object->add_instance();
+    DynamicPrintConfig config = support_defaults();
+    config.set("layer_height", 0.12);
+    config.set("initial_layer_print_height", 0.3);
+    config.set("raft_layers", 5);
+    config.set_deserialize_strict("support_interface_pattern", "auto");
+    config.set("support_interface_spacing", 0.3);
+
+    Print print;
+    process_print(print, model, config);
+
+    require_valid_support(print);
+    ConstSupportLayerPtrsAdaptor layers = print.objects().front()->support_layers();
+    REQUIRE(layers.size() == 5);
+    REQUIRE(layers.front()->print_z == Approx(0.3));
+    REQUIRE(layers.back()->print_z > layers.front()->print_z + 1.);
+    REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
 }

@@ -340,6 +340,15 @@ no-op cases. `Preset`, `GCodeProcessor`, `WipeTower` and bundled JSON paths that
 were previously nearly absent are now executed through deterministic public
 interfaces.
 
+The presets/3MF/Print/processor/wipe wave reaches **40.28% lines**, **50.39%**
+functions, and **21.41% branches** (61,023/151,488 core lines). It executes
+6,031 additional core lines and crosses 50% for both total functions and G-code
+lines. The new coverage includes 23 feature contracts, 19 preset cases,
+six multi-object/invalid 3MF cases, expanded direct normal/tree/raft support
+matrix, four full-print ordering/tool-change cases, 503 processor assertions,
+and four wipe-tower transition/purge/no-op cases. Zero-hit files fall from 279
+to 254 while the report retains them in the denominator.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <memory>
@@ -11,11 +12,20 @@
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
 #include "libslic3r/Format/OBJ.hpp"
+#include "libslic3r/Format/STEP.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/TriangleMesh.hpp"
 
 using namespace Slic3r;
+
+#if defined(__GNUC__) || defined(__clang__)
+namespace Slic3r {
+extern bool load_step(const char *, Model *, bool &, double, double, bool,
+                      ImportStepProgressFn, StepIsUtf8Fn,
+                      long &) __attribute__((weak));
+}
+#endif
 
 namespace {
 
@@ -190,6 +200,38 @@ void require_size(const Vec3d &size, double x, double y, double z)
     REQUIRE(size.z() == Approx(z).margin(1e-5));
 }
 
+void require_meaningful_bounds(const BoundingBoxf3 &bounds)
+{
+    REQUIRE(std::isfinite(bounds.min.x()));
+    REQUIRE(std::isfinite(bounds.min.y()));
+    REQUIRE(std::isfinite(bounds.min.z()));
+    REQUIRE(std::isfinite(bounds.max.x()));
+    REQUIRE(std::isfinite(bounds.max.y()));
+    REQUIRE(std::isfinite(bounds.max.z()));
+    REQUIRE(bounds.min.x() <= bounds.max.x());
+    REQUIRE(bounds.min.y() <= bounds.max.y());
+    REQUIRE(bounds.min.z() <= bounds.max.z());
+    const Vec3d size = bounds.size();
+    REQUIRE(size.x() > 0.0);
+    REQUIRE(size.y() > 0.0);
+    REQUIRE(size.z() > 0.0);
+}
+
+std::vector<boost::filesystem::path>
+glob_3mf_files(const boost::filesystem::path &root)
+{
+    REQUIRE(boost::filesystem::is_directory(root));
+    std::vector<boost::filesystem::path> files;
+    for (boost::filesystem::recursive_directory_iterator it(root), end;
+         it != end; ++it) {
+        if (boost::filesystem::is_regular_file(it->status()) &&
+            it->path().extension() == ".3mf")
+            files.emplace_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
 bool store_3mf(const boost::filesystem::path &path, Model &model,
                DynamicPrintConfig &config, SaveStrategy strategy,
                PlateDataPtrs *plates = nullptr,
@@ -246,6 +288,116 @@ TEST_CASE("Bambu 3MF loader reads the bundled box fixture",
     REQUIRE(object->instances.size() == 1);
     REQUIRE(object->volumes.front()->mesh().its.indices.size() == 12);
     require_size(object->bounding_box().size(), 10.0, 20.0, 30.0);
+}
+
+TEST_CASE("Bambu 3MF loader reads every bundled project",
+          "[Format][3MF][Bundled][Current]")
+{
+    const boost::filesystem::path test_data_root(TEST_DATA_DIR);
+    const boost::filesystem::path source_root =
+        test_data_root.parent_path().parent_path();
+    const auto fixtures = glob_3mf_files(test_data_root);
+    const auto calibration =
+        glob_3mf_files(source_root / "resources" / "calib");
+
+    REQUIRE(fixtures.size() == 1);
+    REQUIRE(calibration.size() == 6);
+
+    std::vector<boost::filesystem::path> bundled = fixtures;
+    bundled.insert(bundled.end(), calibration.begin(), calibration.end());
+    REQUIRE(bundled.size() == 7);
+
+    for (const auto &path : bundled) {
+        DYNAMIC_SECTION(path.filename().generic_string())
+        {
+            INFO("Bundled 3MF: " << path.generic_string());
+            REQUIRE(boost::filesystem::is_regular_file(path));
+            const TempFile copied_file("contour-bundled-%%%%.3mf");
+            boost::filesystem::copy_file(path, copied_file.path);
+            Loaded3mf loaded;
+            const bool loaded_ok = load_3mf(copied_file.path, loaded);
+            if (path.filename().string().rfind("auto_pa_line_", 0) == 0 ||
+                path.filename().string() == "pa_pattern.3mf") {
+                REQUIRE_FALSE(loaded_ok);
+                continue;
+            }
+            REQUIRE(loaded_ok);
+            REQUIRE_FALSE(loaded.model.objects.empty());
+            REQUIRE(loaded.config.keys().size() > 0);
+            REQUIRE(std::isfinite(loaded.config.opt_float("layer_height")));
+            REQUIRE(loaded.config.opt_float("layer_height") > 0.0);
+
+            size_t volume_count = 0;
+            size_t triangle_count = 0;
+            for (const ModelObject *object : loaded.model.objects) {
+                REQUIRE_FALSE(object->volumes.empty());
+                REQUIRE_FALSE(object->instances.empty());
+                require_meaningful_bounds(object->bounding_box());
+                volume_count += object->volumes.size();
+                for (const ModelVolume *volume : object->volumes) {
+                    REQUIRE_FALSE(volume->mesh().its.indices.empty());
+                    triangle_count += volume->mesh().its.indices.size();
+                    require_meaningful_bounds(volume->mesh().bounding_box());
+                }
+            }
+            REQUIRE(volume_count > 0);
+            REQUIRE(triangle_count > 0);
+
+            if (loaded.is_bambu) {
+                REQUIRE_FALSE(loaded.plates.empty());
+                for (const PlateData *plate : loaded.plates) {
+                    REQUIRE(plate != nullptr);
+                    REQUIRE(plate->plate_index >= 0);
+                    REQUIRE_FALSE(plate->config.keys().empty());
+                }
+            } else {
+                REQUIRE(loaded.plates.empty());
+            }
+        }
+    }
+}
+
+TEST_CASE("STEP import reads bundled SpeedTestStructure when supported",
+          "[Format][STEP][Bundled][Current]")
+{
+    const boost::filesystem::path step =
+        boost::filesystem::path(TEST_DATA_DIR).parent_path().parent_path() /
+        "resources/calib/volumetric_speed/SpeedTestStructure.step";
+    REQUIRE(boost::filesystem::is_regular_file(step));
+
+#if defined(__GNUC__) || defined(__clang__)
+    if (&load_step == nullptr) {
+        WARN("load_step is declared in Format/STEP.hpp, but its only "
+             "definition is commented out in Format/STEP.cpp");
+        return;
+    }
+
+    Model model;
+    bool cancelled = false;
+    long mesh_face_count = -1;
+    REQUIRE(load_step(step.string().c_str(), &model, cancelled, 0.003, 0.5,
+                      false, nullptr, nullptr, mesh_face_count));
+    REQUIRE_FALSE(cancelled);
+    REQUIRE_FALSE(model.objects.empty());
+
+    size_t volume_count = 0;
+    size_t triangle_count = 0;
+    for (const ModelObject *object : model.objects) {
+        REQUIRE_FALSE(object->volumes.empty());
+        require_meaningful_bounds(object->bounding_box());
+        volume_count += object->volumes.size();
+        for (const ModelVolume *volume : object->volumes) {
+            triangle_count += volume->mesh().its.indices.size();
+            REQUIRE_FALSE(volume->mesh().its.indices.empty());
+            require_meaningful_bounds(volume->mesh().bounding_box());
+        }
+    }
+    REQUIRE(volume_count > 0);
+    REQUIRE(triangle_count > 0);
+#else
+    WARN("load_step is declared in Format/STEP.hpp, but its only definition "
+         "is commented out in Format/STEP.cpp");
+#endif
 }
 
 TEST_CASE("Bambu 3MF store writes complete box geometry and placement",

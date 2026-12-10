@@ -191,6 +191,18 @@ if(BUILD_TESTING)
     set_tests_properties(contour.current-presets PROPERTIES
         TIMEOUT 120 LABELS "preset;configuration;current-api")
 
+    add_executable(contour_current_appconfig_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_appconfig.cpp")
+    target_include_directories(contour_current_appconfig_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_appconfig_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_appconfig_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-appconfig COMMAND contour_current_appconfig_tests)
+    set_tests_properties(contour.current-appconfig PROPERTIES
+        TIMEOUT 120 LABELS "appconfig;configuration;current-api")
+
     add_executable(contour_current_wipe_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_wipe.cpp")
@@ -203,7 +215,19 @@ if(BUILD_TESTING)
         "Current wipe tower emits geometry for one transition"
         "Current wipe tower preserves multiple transition structure"
         "Current wipe tower reports changed purge volumes"
-        "Current wipe tower priming and single-tool generation are no-ops")
+        "Current wipe tower priming and single-tool generation are no-ops"
+        "Current wipe tower caches finite front-edge priming geometry"
+        "Current multi-tool print omits wipe data when tower is disabled"
+        "Current wipe two-tool asymmetric purge matrix keeps transition payloads"
+        "Current wipe three-tool matrix exposes every directed pair"
+        "Current wipe four-tool full print preserves ring geometry and gcode"
+        "Current wipe purge multiplier and grab length only reduce volume payload"
+        "Current wipe sparse-layer compaction retains transition payload geometry"
+        "Current wipe side-scrape directions change gcode and geometry"
+        "Current wipe no-side-scrape mode keeps ordinary transition output"
+        "Current wipe nozzle and layer height remain in tcr geometry"
+        "Current wipe priming metadata remains a no-op while tower transitions exist"
+        "Current wipe generation is deterministic for full local payloads")
         string(MAKE_C_IDENTIFIER "${case}" case_id)
         add_test(NAME "contour.current-wipe.${case_id}"
             COMMAND contour_current_wipe_tests "${case}")

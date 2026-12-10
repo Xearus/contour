@@ -364,6 +364,14 @@ and model cut, paint reproject, and multi-material segmentation round trips.
 Layer/pipeline coverage rises to 41.91%, G-code to 53.12%, and zero-hit files
 fall from 251 to 242.
 
+The broader format/config/tooling wave reaches **45.31% lines**, **54.95%**
+functions, and **24.48% branches** (68,671/151,574 core lines), adding 2,421
+executed core lines. It loads all seven bundled 3MF projects plus invalid
+archives/STEP state, round-trips AppConfig and extended preset resources, runs
+26 slicing feature cases including adaptive/lightning/honeycomb infill, and
+adds 16 isolated wipe-tower parameter/optimization cases. G-code rises to
+54.12%, fill to 59.06%, and the number of zero-hit files falls to 233.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

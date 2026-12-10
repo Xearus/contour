@@ -674,6 +674,84 @@ class FeatureTests(unittest.TestCase):
         }
         self.assertGreaterEqual(len(directions), 8)
 
+    def test_adaptive_cubic_infill_deposits_cubic_geometry_only_when_enabled(self):
+        infill = self.check_infill("adaptivecubic")
+        long_paths = [
+            move for move in infill if math.dist(move.start, move.end) > 0.5
+        ]
+        self.assertTrue(all(move.extrusion > 0 for move in long_paths))
+        angles = [
+            math.degrees(math.atan2(
+                move.end[1] - move.start[1],
+                move.end[0] - move.start[0])) % 180
+            for move in long_paths
+        ]
+        for expected in (0, 60, 90, 120):
+            count = sum(abs(angle - expected) < 0.1 for angle in angles)
+            self.assertGreater(count, 20, f"Missing adaptive cubic family {expected}")
+        for layer in (0.2, 1.0, 2.0, 3.0, 4.0):
+            layer_angles = {
+                round(math.degrees(math.atan2(
+                    move.end[1] - move.start[1],
+                    move.end[0] - move.start[0])) % 180)
+                for move in infill
+                if abs(move.end[2] - layer) < 1e-5
+                and math.dist(move.start, move.end) > 0.5
+            }
+            self.assertTrue({0, 60, 90, 120}.issubset(layer_angles))
+
+    def test_lightning_infill_grows_support_trunks_and_branches_from_zero(self):
+        infill = self.check_infill("lightning")
+        lower = [move for move in infill if move.end[2] <= 1.00001]
+        upper = [move for move in infill if move.end[2] >= 3.20001]
+        self.assertTrue(all(move.extrusion > 0 for move in infill))
+
+        # Lightning must deposit connected load-bearing trunks and then fork
+        # them into upper branches, rather than merely assigning a role.
+        trunks = [move for move in lower
+                  if math.dist(move.start, move.end) > 4]
+        self.assertTrue(trunks)
+        upper_branching = []
+        for candidate in {
+                (round(point[0], 6), round(point[1], 6))
+                for move in upper for point in (move.start, move.end)}:
+            incident = [
+                move for move in upper
+                if min(math.dist(candidate, move.start[:2]),
+                       math.dist(candidate, move.end[:2])) <= 0.25
+            ]
+            incident_directions = {
+                int((math.degrees(math.atan2(
+                    move.end[1] - move.start[1],
+                    move.end[0] - move.start[0])) % 180) / 20)
+                for move in incident
+            }
+            if len(incident) >= 3 and len(incident_directions) >= 3:
+                upper_branching.append(candidate)
+        self.assertGreater(len(upper_branching), 5)
+        self.assertGreater(sum(math.dist(move.start, move.end) for move in upper),
+                           2 * sum(math.dist(move.start, move.end) for move in lower))
+        self.assertGreater(max(point[1] for move in upper
+                               for point in (move.start, move.end)),
+                           max(point[1] for move in lower
+                               for point in (move.start, move.end)) + 2)
+
+    def test_honeycomb_infill_deposits_hexagon_edges_only_when_enabled(self):
+        infill = self.check_infill("honeycomb")
+        long_paths = [
+            move for move in infill if math.dist(move.start, move.end) > 0.5
+        ]
+        self.assertTrue(all(move.extrusion > 0 for move in long_paths))
+        angles = [
+            math.degrees(math.atan2(
+                move.end[1] - move.start[1],
+                move.end[0] - move.start[0])) % 180
+            for move in long_paths
+        ]
+        for expected in (15, 75, 135):
+            self.assertGreater(
+                sum(abs(angle - expected) < 0.2 for angle in angles), 100)
+
     def test_shell_layers_add_first_and_last_horizontal_deposition(self):
         common = (
             "sparse_infill_density = 0%\n"

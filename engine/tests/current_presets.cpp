@@ -2,6 +2,7 @@
 
 #include <boost/filesystem.hpp>
 
+#include <algorithm>
 #include <fstream>
 
 #include "libslic3r/AppConfig.hpp"
@@ -75,6 +76,35 @@ void write_text(const boost::filesystem::path &path, const std::string &text)
 std::string version_json(const std::string &body)
 {
     return "{\"version\":\"1.0.0\"," + body + "}";
+}
+
+boost::filesystem::path bundled_profiles_path()
+{
+    return boost::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+           "resources" / "profiles";
+}
+
+void require_bundled_anker_files()
+{
+    const boost::filesystem::path profiles = bundled_profiles_path();
+    REQUIRE(boost::filesystem::is_regular_file(profiles / "Anker.json"));
+    REQUIRE(boost::filesystem::is_regular_file(
+        profiles / "Anker" / "process" / "0.20mm Standard @Anker.json"));
+    REQUIRE(boost::filesystem::is_regular_file(
+        profiles / "Anker" / "filament" / "Generic PLA @Anker.json"));
+    REQUIRE(boost::filesystem::is_regular_file(
+        profiles / "Anker" / "machine" / "Anker M5 0.4 nozzle.json"));
+}
+
+size_t load_bundled_anker(PresetBundle &bundle)
+{
+    require_bundled_anker_files();
+    const auto loaded = bundle.load_vendor_configs_from_json(
+        bundled_profiles_path().string(), "Anker",
+        PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+        ForwardCompatibilitySubstitutionRule::Disable);
+    REQUIRE(loaded.first.empty());
+    return loaded.second;
 }
 
 } // namespace
@@ -603,4 +633,280 @@ TEST_CASE("Resetting a bundle removes in-memory presets and retained files",
     REQUIRE(bundle.filaments.get_selected_preset_name() == "Default Filament");
     REQUIRE_FALSE(boost::filesystem::exists(print_file));
     REQUIRE_FALSE(boost::filesystem::exists(filament_file));
+}
+
+TEST_CASE("Bundled vendor metadata exposes models variants and assets",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    REQUIRE(load_bundled_anker(bundle) == 21);
+
+    REQUIRE(bundle.vendors.size() == 1);
+    const VendorProfile &vendor = bundle.vendors.at("Anker");
+    REQUIRE(vendor.name == "Anker");
+    REQUIRE(vendor.id == "Anker");
+    REQUIRE(vendor.config_version.to_string() == "2.0.0.2");
+    REQUIRE(vendor.models.size() == 2);
+    REQUIRE(vendor.num_variants() == 2);
+    const auto model_it = std::find_if(
+        vendor.models.begin(), vendor.models.end(),
+        [](const VendorProfile::PrinterModel &model) {
+            return model.id == "Anker M5";
+        });
+    REQUIRE(model_it != vendor.models.end());
+    const VendorProfile::PrinterModel &m5 = *model_it;
+    REQUIRE(m5.id == "Anker M5");
+    REQUIRE(m5.model_id == "Anker-M5");
+    REQUIRE(m5.bed_model == "M5-CE-bed.stl");
+    REQUIRE(m5.bed_texture == "M5-CE-texture.svg");
+    REQUIRE(m5.variant("0.4") != nullptr);
+}
+
+TEST_CASE("Bundled vendor loader installs only instantiable typed presets",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    REQUIRE(load_bundled_anker(bundle) == 21);
+
+    REQUIRE(bundle.prints.size() == 10);
+    REQUIRE(bundle.filaments.size() == 11);
+    REQUIRE(bundle.printers.size() == 3);
+    REQUIRE(bundle.prints.find_preset("fdm_process_common") == nullptr);
+    REQUIRE(bundle.filaments.find_preset("fdm_filament_pla") == nullptr);
+    REQUIRE(bundle.printers.find_preset("fdm_machine_common") == nullptr);
+    REQUIRE(bundle.prints.find_preset("0.20mm Standard @Anker") != nullptr);
+    REQUIRE(bundle.filaments.find_preset("Generic PLA @Anker") != nullptr);
+    REQUIRE(bundle.printers.find_preset("Anker M5 0.4 nozzle") != nullptr);
+}
+
+TEST_CASE("Bundled process preset applies inherited and local values",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    const Preset *preset =
+        bundle.prints.find_preset("0.20mm Standard @Anker");
+
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->is_system);
+    REQUIRE(preset->inherits().empty());
+    REQUIRE(preset->setting_id == "GP_Anker_000");
+    REQUIRE(preset->config.has("wall_loops"));
+    REQUIRE(preset->config.has("sparse_infill_pattern"));
+    REQUIRE(preset->config.opt_int("wall_loops") == 3);
+    REQUIRE(preset->config.has("layer_height"));
+    REQUIRE(preset->config.opt_float("layer_height") == 0.2);
+    REQUIRE(preset->config.has("initial_layer_print_height"));
+    REQUIRE(preset->config.opt_float("initial_layer_print_height") == 0.2);
+    REQUIRE(preset->config.has("bottom_shell_layers"));
+    REQUIRE(preset->config.has("top_shell_layers"));
+    REQUIRE(preset->config.opt_int("bottom_shell_layers") == 4);
+    REQUIRE(preset->config.opt_int("top_shell_layers") == 5);
+    REQUIRE(preset->config.option("sparse_infill_pattern")->serialize() == "cubic");
+    REQUIRE(preset->config.has("compatible_printers"));
+    REQUIRE(preset->config.option<ConfigOptionStrings>("compatible_printers")
+                ->values ==
+            std::vector<std::string>{"Anker M5 0.4 nozzle",
+                                     "Anker M5C 0.4 nozzle"});
+}
+
+TEST_CASE("Bundled filament preset inherits material temperatures and ID",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    const Preset *preset = bundle.filaments.find_preset("Generic PLA @Anker");
+
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->is_system);
+    REQUIRE(preset->inherits().empty());
+    REQUIRE(preset->filament_id == "GFL99");
+    REQUIRE(preset->setting_id == "GFSL99_Anker_00");
+    REQUIRE(preset->config.has("filament_type"));
+    REQUIRE(preset->config.opt_string("filament_type", 0) == "PLA");
+    REQUIRE(preset->config.has("filament_flow_ratio"));
+    REQUIRE(preset->config.opt_float("filament_flow_ratio", 0) == 1.0);
+    REQUIRE(preset->config.has("filament_max_volumetric_speed"));
+    REQUIRE(preset->config.opt_float("filament_max_volumetric_speed", 0) ==
+            17.0);
+    REQUIRE(preset->config.has("nozzle_temperature"));
+    REQUIRE(preset->config.has("hot_plate_temp"));
+    REQUIRE(preset->config.has("filament_density"));
+    REQUIRE(preset->config.option("nozzle_temperature")->serialize() == "220");
+    REQUIRE(preset->config.option("hot_plate_temp")->serialize() == "60");
+    REQUIRE(preset->config.option("filament_density")->serialize() == "1.24");
+}
+
+TEST_CASE("Bundled printer preset inherits base machine limits",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    const Preset *preset =
+        bundle.printers.find_preset("Anker M5 0.4 nozzle");
+
+    REQUIRE(preset != nullptr);
+    REQUIRE(preset->is_system);
+    REQUIRE(preset->inherits().empty());
+    REQUIRE(preset->setting_id == "GM_Anker_000");
+    REQUIRE(preset->config.has("printer_model"));
+    REQUIRE(preset->config.has("printer_variant"));
+    REQUIRE(preset->config.has("nozzle_diameter"));
+    REQUIRE(preset->config.has("max_layer_height"));
+    REQUIRE(preset->config.has("machine_max_speed_x"));
+    REQUIRE(preset->config.has("printable_height"));
+    REQUIRE(preset->config.has("default_print_profile"));
+    REQUIRE(preset->config.has("default_filament_profile"));
+    REQUIRE(preset->config.opt_string("printer_model") == "Anker M5");
+    REQUIRE(preset->config.opt_string("printer_variant") == "0.4");
+    REQUIRE(preset->config.opt_float("nozzle_diameter", 0) == 0.4);
+    REQUIRE(preset->config.opt_float("max_layer_height", 0) == 0.32);
+    REQUIRE(preset->config.opt_float("machine_max_speed_x", 0) == 600.0);
+    REQUIRE(preset->config.opt_float("printable_height") == 250.0);
+    REQUIRE(preset->config.opt_string("default_print_profile") ==
+            "0.20mm Standard @Anker");
+    REQUIRE(preset->config.option<ConfigOptionStrings>("default_filament_profile")
+                ->values ==
+            std::vector<std::string>{"Generic PLA @Anker.json"});
+}
+
+TEST_CASE("Bundled compatibility selects printer defaults and exposes full config",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    REQUIRE(bundle.printers.select_preset_by_name(
+        "Anker M5 0.4 nozzle", true, true));
+    bundle.update_compatible(PresetSelectCompatibleType::Always);
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Default Setting");
+    REQUIRE(bundle.prints.select_preset_by_name(
+        "0.20mm Standard @Anker", true, true));
+    REQUIRE(bundle.filaments.select_preset_by_name(
+        "Generic PLA @Anker", true, true));
+    bundle.set_filament_preset(0, "Generic PLA @Anker");
+
+    REQUIRE(bundle.prints.get_selected_preset_name() ==
+            "0.20mm Standard @Anker");
+    REQUIRE(bundle.filaments.get_selected_preset_name() ==
+            "Generic PLA @Anker");
+    REQUIRE(bundle.filament_presets ==
+            std::vector<std::string>{"Generic PLA @Anker"});
+    REQUIRE(bundle.prints.find_preset("0.20mm Standard @Anker")->is_compatible);
+    REQUIRE(bundle.filaments.find_preset("Generic PLA @Anker")->is_compatible);
+
+    const DynamicPrintConfig full = bundle.full_config(false);
+    REQUIRE(full.opt_string("print_settings_id") ==
+            "0.20mm Standard @Anker");
+    REQUIRE(full.opt_string("printer_settings_id") ==
+            "Anker M5 0.4 nozzle");
+    REQUIRE(full.opt_string("filament_settings_id", 0) ==
+            "Generic PLA @Anker");
+    REQUIRE(full.opt_float("layer_height") == 0.2);
+    REQUIRE(full.opt_float("filament_max_volumetric_speed", 0) == 17.0);
+    REQUIRE(full.opt_float("printable_height") == 250.0);
+}
+
+TEST_CASE("Bundle selections explicitly select bundled presets and fall back",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    AppConfig selections;
+    selections.set("presets", PRESET_PRINT_NAME,
+                   "0.20mm Standard @Anker");
+    selections.set("presets", PRESET_FILAMENT_NAME, "Generic PLA @Anker");
+    selections.set("presets", PRESET_PRINTER_NAME,
+                   "Anker M5 0.4 nozzle");
+    bundle.load_selections(selections);
+
+    REQUIRE(bundle.printers.get_selected_preset_name() == "Default Printer");
+    REQUIRE(bundle.printers.select_preset_by_name(
+        "Anker M5 0.4 nozzle", true, true));
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Default Setting");
+    REQUIRE(bundle.prints.select_preset_by_name(
+        "0.20mm Standard @Anker", true, true));
+    REQUIRE(bundle.filaments.select_preset_by_name(
+        "Generic PLA @Anker", true, true));
+    bundle.set_filament_preset(0, "Generic PLA @Anker");
+    REQUIRE(bundle.prints.get_selected_preset_name() ==
+            "0.20mm Standard @Anker");
+    REQUIRE(bundle.filament_presets ==
+            std::vector<std::string>{"Generic PLA @Anker"});
+
+    AppConfig missing;
+    bundle.load_selections(missing);
+    REQUIRE(bundle.printers.get_selected_preset_name() == "Default Printer");
+    REQUIRE(bundle.prints.get_selected_preset_name() == "Default Setting");
+    REQUIRE(bundle.filament_presets ==
+            std::vector<std::string>{"Default Filament"});
+}
+
+TEST_CASE("Bundled JSON profiles round trip through preset INI files",
+          "[Preset][Resource]")
+{
+    const boost::filesystem::path root(
+        "contour-current-presets-resource-ini");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    const boost::filesystem::path profiles = bundled_profiles_path();
+    boost::filesystem::create_directories(root);
+
+    DynamicPrintConfig source;
+    std::map<std::string, std::string> values;
+    std::string reason;
+    ConfigSubstitutions substitutions = source.load_from_json(
+        (profiles / "Anker" / "process" /
+         "0.20mm Standard @Anker.json").string(),
+        ForwardCompatibilitySubstitutionRule::Disable, values, reason);
+    REQUIRE(reason.empty());
+    REQUIRE(substitutions.empty());
+    REQUIRE(values.at("name") == "0.20mm Standard @Anker");
+    source.save((root / "process.ini").string());
+
+    DynamicPrintConfig restored;
+    substitutions = restored.load_from_ini(
+        (root / "process.ini").string(),
+        ForwardCompatibilitySubstitutionRule::Disable);
+    REQUIRE(substitutions.empty());
+    REQUIRE(restored.keys() == source.keys());
+    REQUIRE(restored.opt_float("layer_height") == 0.2);
+    REQUIRE(restored.opt_int("bottom_shell_layers") == 4);
+    REQUIRE(restored.option<ConfigOptionStrings>("compatible_printers")
+                ->values ==
+            std::vector<std::string>{"Anker M5 0.4 nozzle",
+                                     "Anker M5C 0.4 nozzle"});
+
+    DynamicPrintConfig applied;
+    DynamicPrintConfig defaults;
+    defaults.apply(FullPrintConfig::defaults());
+    const int default_wall_loops = defaults.opt_int("wall_loops");
+    applied.apply(defaults);
+    applied.apply(restored);
+    REQUIRE(applied.opt_float("layer_height") == 0.2);
+    REQUIRE(applied.opt_int("wall_loops") == default_wall_loops);
+}
+
+TEST_CASE("Updating an edited bundled preset affects the applied config",
+          "[PresetBundle][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    REQUIRE(bundle.prints.select_preset_by_name(
+        "0.20mm Standard @Anker", true, true));
+    REQUIRE(bundle.printers.select_preset_by_name(
+        "Anker M5 0.4 nozzle", true, true));
+    REQUIRE(bundle.filaments.select_preset_by_name(
+        "Generic PLA @Anker", true, true));
+    bundle.set_filament_preset(0, "Generic PLA @Anker");
+
+    bundle.prints.get_edited_preset().config.set("wall_loops", 9);
+    bundle.prints.update_dirty();
+    REQUIRE(bundle.prints.current_is_dirty());
+    REQUIRE(bundle.prints.current_dirty_options() ==
+            std::vector<std::string>{"wall_loops"});
+    REQUIRE(bundle.full_config(false).opt_int("wall_loops") == 9);
+
+    bundle.prints.discard_current_changes();
+    REQUIRE_FALSE(bundle.prints.current_is_dirty());
+    REQUIRE(bundle.full_config(false).opt_int("wall_loops") == 3);
 }

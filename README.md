@@ -349,6 +349,13 @@ matrix, four full-print ordering/tool-change cases, 503 processor assertions,
 and four wipe-tower transition/purge/no-op cases. Zero-hit files fall from 279
 to 254 while the report retains them in the denominator.
 
+The deep presets/3MF/Print/support wave reaches **41.95% lines**, **51.49%**
+functions, and **22.40% branches** (63,555/151,503 core lines), adding 2,532
+executed core lines. It expands Bambu 3MF to 15 cases, presets to 28 cases,
+support to 16 cases, and direct Print ordering/export to eight cases with
+89,572 assertions. G-code line coverage reaches 52.97%, support 54.27%, and
+configuration 64.34%; zero-hit files fall from 254 to 251 without exclusions.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

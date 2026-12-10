@@ -269,3 +269,308 @@ TEST_CASE("Processor ignores malformed axes arcs and unknown commands",
     CHECK(result.print_statistics.total_volumes_per_extruder.empty());
     require_finite(result);
 }
+
+TEST_CASE("Processor switches global and extrusion positioning independently",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G91\n"
+        "M82\n"
+        "G1 X2 Y3 E1 F600\n"
+        "G90\n"
+        "M83\n"
+        "G1 X10 Y4 E0.5 F300\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].position.isApprox(Vec3f(2.0f, 3.0f, 0.2f)));
+    CHECK(result.moves[1].delta_extruder == Approx(1.0f));
+    CHECK(result.moves[2].position.isApprox(Vec3f(10.0f, 4.0f, 0.2f)));
+    CHECK(result.moves[2].delta_extruder == Approx(0.5f));
+    CHECK(result.moves[2].type == EMoveType::Extrude);
+    CHECK(result.moves[2].feedrate == Approx(5.0f));
+    CHECK(result.print_statistics.model_volumes_per_extruder.count(0) == 1);
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor converts relative inch motion extrusion and feedrate",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G20\n"
+        "G91\n"
+        "M83\n"
+        "G1 X1 Y0.5 E0.1 F60\n"
+        "G21\n"
+        "G1 X1 Y-2 E1 F120\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].position.isApprox(Vec3f(25.4f, 12.7f, 0.2f)));
+    CHECK(result.moves[1].delta_extruder == Approx(2.54f));
+    CHECK(result.moves[1].feedrate == Approx(1.0f));
+    CHECK(result.moves[2].position.isApprox(Vec3f(26.4f, 10.7f, 0.2f)));
+    CHECK(result.moves[2].delta_extruder == Approx(1.0f));
+    CHECK(result.moves[2].feedrate == Approx(2.0f));
+    CHECK(result.print_statistics.total_volumes_per_extruder.at(0) ==
+          Approx(result.print_statistics.model_volumes_per_extruder.at(0)));
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor handles relative full circle and helical arcs",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "M83\n"
+        "G1 X5 Z0.2 F600\n"
+        "G3 X5 Y0 I-5 J0 P1 F600\n"
+        "G91\n"
+        "G2 X10 Z1 I5 J0 E0.75 F300\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[1].position.isApprox(Vec3f(5.0f, 0.0f, 0.2f)));
+    CHECK(result.moves[2].type == EMoveType::Travel);
+    CHECK(result.moves[2].move_path_type == EMovePathType::Arc_move_ccw);
+    CHECK(result.moves[2].position.isApprox(Vec3f(5.0f, 0.0f, 0.2f)));
+    CHECK_FALSE(result.moves[2].interpolation_points.empty());
+    CHECK(result.moves[3].type == EMoveType::Extrude);
+    CHECK(result.moves[3].move_path_type == EMovePathType::Arc_move_cw);
+    CHECK(result.moves[3].position.isApprox(Vec3f(15.0f, 0.0f, 1.2f)));
+    CHECK(result.moves[3].delta_extruder == Approx(0.75f));
+    CHECK(result.print_statistics.modes[0].time > result.moves[2].time[0]);
+    require_finite(result);
+}
+
+TEST_CASE("Processor homes selected axes and preserves unspecified axes",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "M83\n"
+        "G1 X10 Y20 Z5 F600\n"
+        "G28 X Z\n"
+        "G0 Y15 F1200\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[1].position.isApprox(Vec3f(10.0f, 20.0f, 5.0f)));
+    CHECK(result.moves[2].type == EMoveType::Travel);
+    CHECK(result.moves[2].position.isApprox(Vec3f(0.0f, 20.0f, 0.0f)));
+    CHECK(result.moves[3].position.isApprox(Vec3f(0.0f, 15.0f, 0.0f)));
+    CHECK(result.moves[3].feedrate == Approx(20.0f));
+    CHECK(result.moves[3].delta_extruder == Approx(0.0f));
+    CHECK(result.print_statistics.model_volumes_per_extruder.empty());
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor records firmware and explicit retract markers",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G1 X5 Z0.2 F600\n"
+        "G10\n"
+        "G11\n"
+        "G22\n"
+        "G23\n");
+
+    REQUIRE(result.moves.size() == 6);
+    CHECK(result.moves[2].type == EMoveType::Retract);
+    CHECK(result.moves[3].type == EMoveType::Unretract);
+    CHECK(result.moves[4].type == EMoveType::Retract);
+    CHECK(result.moves[5].type == EMoveType::Unretract);
+    for (size_t index = 2; index < result.moves.size(); ++index) {
+        CHECK(result.moves[index].position.isApprox(Vec3f(5.0f, 0.0f, 0.2f)));
+        CHECK(result.moves[index].delta_extruder == Approx(0.0f));
+    }
+    CHECK(result.moves[5].time[0] >= result.moves[1].time[0]);
+    CHECK(result.print_statistics.total_volumes_per_extruder.empty());
+    require_finite(result);
+}
+
+TEST_CASE("Processor ignores duplicate and reserved tools but accepts M1020",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness(2);
+    const auto &result = harness.process(
+        "T1\n"
+        "T1\n"
+        "Tx\n"
+        "T255\n"
+        "T9\n"
+        "M1020 S0\n"
+        "G1 X4 E1 F600\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[1].type == EMoveType::Tool_change);
+    CHECK(result.moves[1].extruder_id == 1);
+    CHECK(result.moves[2].type == EMoveType::Tool_change);
+    CHECK(result.moves[2].extruder_id == 0);
+    CHECK(result.moves[3].extruder_id == 0);
+    CHECK(result.moves[3].delta_extruder == Approx(1.0f));
+    require_finite(result);
+}
+
+TEST_CASE("Processor snapshots part auxiliary fan and filament temperatures",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness(2);
+    const auto &result = harness.process(
+        "M104 S210\n"
+        "M106 S128\n"
+        "M106 P2 S64\n"
+        "G1 X5 F600\n"
+        "M107\n"
+        "M107 P2\n"
+        "M104 I1 S225\n"
+        "T1\n"
+        "M109 S225\n"
+        "M106 P10\n"
+        "G1 X10 F600\n");
+
+    REQUIRE(result.moves.size() == 4);
+    CHECK(result.moves[1].type == EMoveType::Travel);
+    CHECK(result.moves[1].fan_speed == Approx(100.0f * 128.0f / 255.0f));
+    CHECK(result.moves[1].additional_fan_speed == Approx(100.0f * 64.0f / 255.0f));
+    CHECK(result.moves[1].temperature == Approx(210.0f));
+    CHECK(result.moves[2].type == EMoveType::Tool_change);
+    CHECK(result.moves[2].extruder_id == 1);
+    CHECK(result.moves[2].fan_speed == Approx(0.0f));
+    CHECK(result.moves[2].additional_fan_speed == Approx(0.0f));
+    CHECK(result.moves[2].temperature == Approx(225.0f));
+    CHECK(result.moves[3].extruder_id == 1);
+    CHECK(result.moves[3].fan_speed == Approx(0.0f));
+    CHECK(result.moves[3].additional_fan_speed == Approx(100.0f));
+    CHECK(result.moves[3].temperature == Approx(225.0f));
+    require_finite(result);
+}
+
+TEST_CASE("Processor applies reserved role width and height layer tags",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    harness.processor.detect_layer_based_on_tag(true);
+    const auto &result = harness.process(
+        "M83\n"
+        "; CHANGE_LAYER\n"
+        "; FEATURE: Inner wall\n"
+        "; LAYER_HEIGHT: 0.3\n"
+        "; LINE_WIDTH: 0.55\n"
+        "G1 X10 Z0.3 E1 F600\n"
+        "G1 X20 Z0.3 E1 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    REQUIRE(result.spiral_vase_layers.size() == 1);
+    CHECK(result.spiral_vase_layers[0].first == Approx(0.3f));
+    CHECK(result.moves[1].type == EMoveType::Extrude);
+    CHECK(result.moves[1].extrusion_role == erPerimeter);
+    CHECK(result.moves[1].height == Approx(0.3f));
+    CHECK(result.moves[1].width == Approx(0.55f));
+    CHECK(result.moves[1].layer_duration > 0.0f);
+    CHECK(result.moves[2].layer_duration > 0.0f);
+    REQUIRE(result.print_statistics.modes[0].layers_times.size() == 1);
+    CHECK(result.print_statistics.modes[0].layers_times[0] > 0.0f);
+    CHECK(result.print_statistics.model_volumes_per_extruder.at(0) > 0.0);
+    require_finite(result);
+}
+
+TEST_CASE("Processor tracks wipe ranges separately from extrusion volume",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "M83\n"
+        "; WIPE_START\n"
+        "G1 X5 E1 F600\n"
+        "; WIPE_END\n"
+        "G1 X10 E0 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].type == EMoveType::Wipe);
+    CHECK(result.moves[1].delta_extruder == Approx(1.0f));
+    CHECK(result.moves[1].width == Approx(0.05f));
+    CHECK(result.moves[1].height == Approx(0.05f));
+    CHECK(result.moves[2].type == EMoveType::Travel);
+    CHECK(result.moves[2].delta_extruder == Approx(0.0f));
+    CHECK(result.print_statistics.model_volumes_per_extruder.empty());
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor records color pause and custom marker moves",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "G1 X5 Z0.2 F600\n"
+        "; COLOR_CHANGE,T0,#123456\n"
+        "; PAUSE_PRINTING\n"
+        "; CUSTOM_GCODE\n"
+        "G1 X10 F600\n");
+
+    REQUIRE(result.moves.size() == 6);
+    CHECK(result.moves[1].type == EMoveType::Travel);
+    CHECK(result.moves[2].type == EMoveType::Color_change);
+    CHECK(result.moves[2].cp_color_id != 0);
+    CHECK(result.moves[3].type == EMoveType::Pause_Print);
+    CHECK(result.moves[4].type == EMoveType::Custom_GCode);
+    CHECK(result.moves[4].position.isApprox(result.moves[3].position));
+    CHECK(result.moves[5].type == EMoveType::Travel);
+    CHECK(result.moves[5].position.isApprox(Vec3f(10.0f, 0.0f, 0.2f)));
+    REQUIRE(result.custom_gcode_per_print_z.size() == 3);
+    CHECK(result.custom_gcode_per_print_z[0].type == CustomGCode::ColorChange);
+    CHECK(result.custom_gcode_per_print_z[1].type == CustomGCode::PausePrint);
+    CHECK(result.custom_gcode_per_print_z[2].type == CustomGCode::Custom);
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor dwell and pause commands contribute deterministic time",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "; CHANGE_LAYER\n"
+        "G1 X60 F600\n"
+        "G4 S2\n"
+        "M400 P1500 U1\n"
+        "G1 X120 F600\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].time[0] > 0.0f);
+    CHECK(result.moves[2].time[0] > result.moves[1].time[0]);
+    CHECK(result.print_statistics.modes[0].time >= 3.5f);
+    REQUIRE(result.pause_printing.size() == 1);
+    CHECK(result.pause_printing[0].layer_id == 1);
+    CHECK(result.pause_printing[0].remaining_time >= 0);
+    REQUIRE(result.print_statistics.modes[0].layers_times.size() >= 1);
+    CHECK(result.moves[1].layer_duration > 0.0f);
+    require_finite(result);
+}
+
+TEST_CASE("Processor treats unsupported display and progress commands as noops",
+          "[GCodeProcessor][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "M117 Printing contour\n"
+        "M73 P50 R10\n"
+        "G1 X10 F600\n"
+        "G1 X20 F600\n"
+        "M73 P100 R0\n"
+        "M117 Done\n");
+
+    REQUIRE(result.moves.size() == 3);
+    CHECK(result.moves[1].type == EMoveType::Travel);
+    CHECK(result.moves[1].position.isApprox(Vec3f(10.0f, 0.0f, 0.0f)));
+    CHECK(result.moves[1].delta_extruder == Approx(0.0f));
+    CHECK(result.moves[1].feedrate == Approx(10.0f));
+    CHECK(result.moves[2].position.isApprox(Vec3f(20.0f, 0.0f, 0.0f)));
+    CHECK(result.print_statistics.total_filament_changes == 0);
+    CHECK(result.print_statistics.total_volumes_per_extruder.empty());
+    CHECK(result.print_statistics.modes[0].time > 0.0f);
+    require_finite(result);
+}

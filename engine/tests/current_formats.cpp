@@ -1,13 +1,16 @@
 #include <catch2/catch.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <fstream>
+#include <memory>
 #include <set>
 
 #include <boost/filesystem.hpp>
 
 #include "libslic3r/Config.hpp"
 #include "libslic3r/Format/bbs_3mf.hpp"
+#include "libslic3r/Format/OBJ.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -64,6 +67,120 @@ bool load_3mf(const boost::filesystem::path &path, Loaded3mf &loaded)
 TempFile temp_3mf(const std::string &name)
 {
     return TempFile("contour-" + name + "-%%%%-%%%%.3mf");
+}
+
+void append_u16(std::string &data, std::uint16_t value)
+{
+    data.push_back(static_cast<char>(value & 0xff));
+    data.push_back(static_cast<char>((value >> 8) & 0xff));
+}
+
+void append_u32(std::string &data, std::uint32_t value)
+{
+    for (int shift = 0; shift < 32; shift += 8)
+        data.push_back(static_cast<char>((value >> shift) & 0xff));
+}
+
+std::uint32_t crc32(const std::string &data)
+{
+    std::uint32_t crc = 0xffffffff;
+    for (const unsigned char byte : data) {
+        crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1u)));
+    }
+    return crc ^ 0xffffffff;
+}
+
+void write_zip(const boost::filesystem::path &path,
+               const std::vector<std::pair<std::string, std::string>> &files)
+{
+    std::string local;
+    std::string central;
+    for (const auto &[name, contents] : files) {
+        const std::uint32_t checksum = crc32(contents);
+        const std::uint32_t offset = static_cast<std::uint32_t>(local.size());
+
+        append_u32(local, 0x04034b50);
+        append_u16(local, 20);
+        append_u16(local, 0);
+        append_u16(local, 0);
+        append_u16(local, 0);
+        append_u16(local, 0);
+        append_u32(local, checksum);
+        append_u32(local, static_cast<std::uint32_t>(contents.size()));
+        append_u32(local, static_cast<std::uint32_t>(contents.size()));
+        append_u16(local, static_cast<std::uint16_t>(name.size()));
+        append_u16(local, 0);
+        local += name;
+        local += contents;
+
+        append_u32(central, 0x02014b50);
+        append_u16(central, 20);
+        append_u16(central, 20);
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u32(central, checksum);
+        append_u32(central, static_cast<std::uint32_t>(contents.size()));
+        append_u32(central, static_cast<std::uint32_t>(contents.size()));
+        append_u16(central, static_cast<std::uint16_t>(name.size()));
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u16(central, 0);
+        append_u32(central, 0);
+        append_u32(central, offset);
+        central += name;
+    }
+
+    std::string end;
+    append_u32(end, 0x06054b50);
+    append_u16(end, 0);
+    append_u16(end, 0);
+    append_u16(end, static_cast<std::uint16_t>(files.size()));
+    append_u16(end, static_cast<std::uint16_t>(files.size()));
+    append_u32(end, static_cast<std::uint32_t>(central.size()));
+    append_u32(end, static_cast<std::uint32_t>(local.size()));
+    append_u16(end, 0);
+
+    std::ofstream stream(path.string(), std::ios::binary);
+    REQUIRE(stream.good());
+    stream.write(local.data(), local.size());
+    stream.write(central.data(), central.size());
+    stream.write(end.data(), end.size());
+}
+
+std::string relationships_xml()
+{
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+           "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel-1\" "
+           "Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>"
+           "</Relationships>";
+}
+
+std::string tetrahedron_xml(const std::string &root_attributes = {},
+                            const std::string &resources = {},
+                            const std::string &object_attributes = {},
+                            const std::string &build = {})
+{
+    return std::string("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+           "<model ") + root_attributes +
+           " xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" "
+           "xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\">"
+           "<resources>" + resources +
+           "<object id=\"1\" type=\"model\" " + object_attributes + "><mesh>"
+           "<vertices>"
+           "<vertex x=\"0\" y=\"0\" z=\"0\"/><vertex x=\"10\" y=\"0\" z=\"0\"/>"
+           "<vertex x=\"0\" y=\"10\" z=\"0\"/><vertex x=\"0\" y=\"0\" z=\"10\"/>"
+           "</vertices><triangles>"
+           "<triangle v1=\"0\" v2=\"2\" v3=\"1\"/><triangle v1=\"0\" v2=\"1\" v3=\"3\"/>"
+           "<triangle v1=\"0\" v2=\"3\" v3=\"2\"/><triangle v1=\"1\" v2=\"2\" v3=\"3\"/>"
+           "</triangles></mesh></object></resources>" +
+           (build.empty() ? "<build><item objectid=\"1\"/></build>" : build) +
+           "</model>";
 }
 
 void require_size(const Vec3d &size, double x, double y, double z)
@@ -306,5 +423,310 @@ TEST_CASE("Bambu 3MF loader rejects missing invalid and truncated archives",
     boost::filesystem::resize_file(truncated.path, complete_size / 2);
     Loaded3mf truncated_loaded;
     REQUIRE_FALSE(load_3mf(truncated.path, truncated_loaded));
+}
+
+TEST_CASE("Bambu 3MF round trip preserves project and model metadata",
+          "[Format][3MF][Current]")
+{
+    Model source = single_box_model(3.0, 5.0, 7.0);
+    source.SetDesigner("Contour Designer", "designer-42");
+    source.design_info->DesignerId = "design-handle";
+    source.design_id = "design-id";
+    source.model_info = std::make_shared<ModelInfo>();
+    source.model_info->model_name = "Bracket & cover";
+    source.model_info->origin = "Contour test";
+    source.model_info->description = "Metadata round trip";
+    source.model_info->license = "CC-BY-4.0";
+    source.model_info->copyright = "Contour";
+    source.model_info->metadata_items["CustomKey"] = "CustomValue";
+    source.profile_info = std::make_shared<ModelProfileInfo>();
+    source.profile_info->ProfileTile = "Detailed profile";
+    source.profile_info->ProfileCover = "Metadata/cover.png";
+    source.profile_info->ProfileDescription = "Public profile description";
+
+    BBLProject project("Metadata Project");
+    project.project_model_id = "model-123";
+    project.project_country_code = "US";
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    StoreParams params;
+    const TempFile output = temp_3mf("metadata");
+    const std::string output_path = output.path.string();
+    params.path = output_path.c_str();
+    params.model = &source;
+    params.config = &config;
+    params.project = &project;
+    params.strategy = SaveStrategy::Zip64 | SaveStrategy::Silence;
+    REQUIRE(store_bbs_3mf(params));
+
+    Loaded3mf loaded;
+    BBLProject reloaded_project;
+    ConfigSubstitutionContext substitutions(
+        ForwardCompatibilitySubstitutionRule::EnableSilent);
+    REQUIRE(load_bbs_3mf(
+        output_path.c_str(), &loaded.config, &substitutions,
+        &loaded.model, &loaded.plates, &loaded.presets, &loaded.is_bambu,
+        &loaded.version, nullptr,
+        LoadStrategy::Restore | LoadStrategy::AddDefaultInstances,
+        &reloaded_project));
+    REQUIRE(loaded.model.design_info);
+    REQUIRE(loaded.model.design_info->Designer == "Contour Designer");
+    REQUIRE(loaded.model.design_info->DesignerUserId == "designer-42");
+    REQUIRE(loaded.model.model_info);
+    REQUIRE(loaded.model.model_info->model_name == "Bracket & cover");
+    REQUIRE(loaded.model.model_info->origin == "Contour test");
+    REQUIRE(loaded.model.model_info->description == "Metadata round trip");
+    REQUIRE(loaded.model.model_info->license == "CC-BY-4.0");
+    REQUIRE(loaded.model.model_info->metadata_items.at("CustomKey") ==
+            "CustomValue");
+    REQUIRE(loaded.model.profile_info);
+    REQUIRE(loaded.model.profile_info->ProfileTile == "Detailed profile");
+    REQUIRE(loaded.model.profile_info->ProfileDescription ==
+            "Public profile description");
+    REQUIRE(reloaded_project.project_model_id == "model-123");
+    REQUIRE(reloaded_project.project_country_code == "US");
+}
+
+TEST_CASE("Bambu 3MF embeds and exposes plate thumbnails",
+          "[Format][3MF][Current]")
+{
+    Model source = single_box_model(4.0, 6.0, 8.0);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    std::set<std::pair<int, int>> objects{{0, 0}};
+    PlateData plate(0, objects, false);
+    PlateDataPtrs plates{&plate};
+    ThumbnailData thumbnail;
+    thumbnail.set(128, 128);
+    for (size_t i = 0; i < thumbnail.pixels.size(); i += 4) {
+        thumbnail.pixels[i] = 20;
+        thumbnail.pixels[i + 1] = 90;
+        thumbnail.pixels[i + 2] = 180;
+        thumbnail.pixels[i + 3] = 255;
+    }
+    plate.plate_thumbnail.load_from(thumbnail);
+
+    const TempFile output = temp_3mf("thumbnail");
+    StoreParams params;
+    const std::string output_path = output.path.string();
+    params.path = output_path.c_str();
+    params.model = &source;
+    params.config = &config;
+    params.plate_data_list = plates;
+    params.thumbnail_data = {&thumbnail};
+    params.strategy = SaveStrategy::Zip64 | SaveStrategy::Silence;
+    REQUIRE(store_bbs_3mf(params));
+
+    const std::string png = bbs_3mf_get_thumbnail(output_path.c_str());
+    REQUIRE(png.size() > 16);
+    REQUIRE(static_cast<unsigned char>(png[0]) == 0x89);
+    REQUIRE(png.substr(1, 3) == "PNG");
+
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(output.path, loaded));
+    REQUIRE(loaded.plates.size() == 1);
+    REQUIRE_FALSE(loaded.plates.front()->thumbnail_file.empty());
+}
+
+TEST_CASE("Bambu 3MF round trip preserves independent plate configuration",
+          "[Format][3MF][Current]")
+{
+    Model source = single_box_model(8.0, 9.0, 10.0);
+    source.objects.front()->add_instance()->set_offset(Vec3d(30.0, 0.0, 0.0));
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+
+    std::set<std::pair<int, int>> first_instances{{0, 0}};
+    std::set<std::pair<int, int>> second_instances{{0, 1}};
+    PlateData first(0, first_instances, true);
+    PlateData second(1, second_instances, false);
+    first.plate_name = "Locked draft";
+    second.plate_name = "Final & detailed";
+    first.config = DynamicPrintConfig::full_print_config();
+    second.config = DynamicPrintConfig::full_print_config();
+    first.config.set("spiral_mode", true);
+    second.config.set("spiral_mode", false);
+    first.config.set("wall_loops", 2);
+    second.config.set("wall_loops", 6);
+    PlateDataPtrs plates{&first, &second};
+
+    const TempFile output = temp_3mf("multiple-plates");
+    REQUIRE(store_3mf(output.path, source, config,
+                      SaveStrategy::Zip64 | SaveStrategy::Silence, &plates));
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(output.path, loaded));
+    REQUIRE(loaded.plates.size() == 2);
+    REQUIRE(loaded.plates[0]->plate_name == "Locked draft");
+    REQUIRE(loaded.plates[1]->plate_name == "Final & detailed");
+    REQUIRE(loaded.plates[0]->locked);
+    REQUIRE_FALSE(loaded.plates[1]->locked);
+    REQUIRE(loaded.plates[0]->config.opt_bool("spiral_mode"));
+    REQUIRE_FALSE(loaded.plates[1]->config.opt_bool("spiral_mode"));
+}
+
+TEST_CASE("Bambu 3MF production extension preserves shared geometry",
+          "[Format][3MF][Current]")
+{
+    Model source;
+    ModelObject *object = source.add_object();
+    object->name = "shared parts";
+    object->add_volume(make_cube(6.0, 7.0, 8.0));
+    object->add_volume(make_cube(6.0, 7.0, 8.0))
+        ->set_offset(Vec3d(12.0, 0.0, 0.0));
+    object->add_instance();
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    const Vec3d source_size = source.objects.front()->bounding_box().size();
+
+    const TempFile output = temp_3mf("production-shared");
+    REQUIRE(store_3mf(output.path, source, config,
+                      SaveStrategy::ProductionExt | SaveStrategy::ShareMesh |
+                          SaveStrategy::Silence));
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(output.path, loaded));
+    REQUIRE(loaded.model.objects.size() == 1);
+    REQUIRE(loaded.model.objects.front()->volumes.size() == 2);
+    REQUIRE(loaded.model.objects.front()->instances.size() == 1);
+    require_size(loaded.model.objects.front()->bounding_box().size(),
+                 source_size.x(), source_size.y(), source_size.z());
+}
+
+TEST_CASE("Bambu 3MF standard material bindings are returned to callers",
+          "[Format][3MF][Current]")
+{
+    const TempFile input = temp_3mf("standard-materials");
+    const std::string resources =
+        "<m:colorgroup id=\"7\"><m:color color=\"#FF0000\"/>"
+        "<m:color color=\"#00FF00\"/><m:color color=\"#0000FF\"/>"
+        "</m:colorgroup>";
+    std::string model = tetrahedron_xml("unit=\"millimeter\"", resources,
+                                        "pid=\"7\" pindex=\"1\"");
+    const std::string first_triangle = "<triangle v1=\"0\" v2=\"2\" v3=\"1\"/>";
+    const auto triangle_at = model.find(first_triangle);
+    REQUIRE(triangle_at != std::string::npos);
+    model.replace(
+        triangle_at, first_triangle.size(),
+        "<triangle v1=\"0\" v2=\"2\" v3=\"1\" pid=\"7\" p1=\"0\" p2=\"1\" p3=\"2\"/>");
+    write_zip(input.path, {{"_rels/.rels", relationships_xml()},
+                           {"3D/3dmodel.model", model}});
+
+    Loaded3mf loaded;
+    loaded.config = DynamicPrintConfig::full_print_config();
+    ConfigSubstitutionContext substitutions(
+        ForwardCompatibilitySubstitutionRule::EnableSilent);
+    std::map<int, std::vector<std::string>> color_groups;
+    VolumeColorInfoMap volume_colors;
+    bool has_textures = true;
+    bool has_unit = false;
+    REQUIRE(load_bbs_3mf(
+        input.path.string().c_str(), &loaded.config, &substitutions,
+        &loaded.model, &loaded.plates, &loaded.presets, &loaded.is_bambu,
+        &loaded.version, nullptr,
+        LoadStrategy::Restore | LoadStrategy::AddDefaultInstances, nullptr, 0,
+        &color_groups, &volume_colors, &has_textures, &has_unit));
+    REQUIRE(has_unit);
+    REQUIRE_FALSE(has_textures);
+    REQUIRE(color_groups.at(7) ==
+            std::vector<std::string>({"#FF0000", "#00FF00", "#0000FF"}));
+    REQUIRE(volume_colors.size() == 1);
+    const VolumeColorInfo &color_info = volume_colors.begin()->second;
+    REQUIRE(color_info.pid == 7);
+    REQUIRE(color_info.triangle_colors.size() == 4);
+    REQUIRE(color_info.triangle_colors[0].indices[0] == 0);
+    REQUIRE(color_info.triangle_colors[0].indices[1] == 1);
+    REQUIRE(color_info.triangle_colors[0].indices[2] == 2);
+    for (size_t i = 1; i < color_info.triangle_colors.size(); ++i) {
+        const TriangleColor &triangle = color_info.triangle_colors[i];
+        REQUIRE(triangle.pid == 7);
+        REQUIRE(triangle.indices[0] == 1);
+        REQUIRE(triangle.indices[1] == 1);
+        REQUIRE(triangle.indices[2] == 1);
+    }
+}
+
+TEST_CASE("Bambu 3MF standard loader accepts omitted optional fields",
+          "[Format][3MF][Current]")
+{
+    const TempFile input = temp_3mf("optional-fields");
+    write_zip(input.path, {{"_rels/.rels", relationships_xml()},
+                           {"3D/3dmodel.model", tetrahedron_xml()}});
+
+    Loaded3mf loaded;
+    loaded.config = DynamicPrintConfig::full_print_config();
+    ConfigSubstitutionContext substitutions(
+        ForwardCompatibilitySubstitutionRule::EnableSilent);
+    bool has_unit = true;
+    REQUIRE(load_bbs_3mf(
+        input.path.string().c_str(), &loaded.config, &substitutions,
+        &loaded.model, &loaded.plates, &loaded.presets, &loaded.is_bambu,
+        &loaded.version, nullptr,
+        LoadStrategy::Restore | LoadStrategy::AddDefaultInstances, nullptr, 0,
+        nullptr, nullptr, nullptr, &has_unit));
+    REQUIRE_FALSE(has_unit);
+    REQUIRE_FALSE(loaded.is_bambu);
+    REQUIRE(loaded.model.objects.size() == 1);
+    REQUIRE(loaded.model.objects.front()->instances.size() == 1);
+    REQUIRE(loaded.model.objects.front()->volumes.size() == 1);
+    REQUIRE(loaded.model.profile_info);
+}
+
+TEST_CASE("Bambu 3MF standard components preserve instance transforms",
+          "[Format][3MF][Current]")
+{
+    const TempFile input = temp_3mf("component");
+    std::string model = tetrahedron_xml(
+        "unit=\"millimeter\"", "",
+        "", "<build><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 25 17 0\"/></build>");
+    const std::string marker = "</resources>";
+    const auto insert_at = model.find(marker);
+    REQUIRE(insert_at != std::string::npos);
+    model.insert(insert_at,
+                 "<object id=\"2\" type=\"model\"><components>"
+                 "<component objectid=\"1\"/></components></object>");
+
+    write_zip(input.path, {{"_rels/.rels", relationships_xml()},
+                           {"3D/3dmodel.model", model}});
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(input.path, loaded));
+    REQUIRE(loaded.model.objects.size() == 1);
+    const Vec3d min = loaded.model.objects.front()->instance_bounding_box(0).min;
+    require_size(min, 25.0, 17.0, 0.0);
+}
+
+TEST_CASE("Bambu 3MF loader rejects structurally invalid model entries",
+          "[Format][3MF][Current]")
+{
+    const TempFile missing_relationship = temp_3mf("missing-relationship");
+    write_zip(missing_relationship.path,
+              {{"3D/3dmodel.model", tetrahedron_xml()}});
+    Loaded3mf missing_loaded;
+    REQUIRE_FALSE(load_3mf(missing_relationship.path, missing_loaded));
+
+    const TempFile malformed = temp_3mf("malformed-model");
+    write_zip(malformed.path,
+              {{"_rels/.rels", relationships_xml()},
+               {"3D/3dmodel.model", "<model><resources><object id=\"1\">"}});
+    Loaded3mf malformed_loaded;
+    REQUIRE_FALSE(load_3mf(malformed.path, malformed_loaded));
+
+    const TempFile duplicate = temp_3mf("duplicate-object");
+    std::string model = tetrahedron_xml();
+    const std::string object_end = "</resources>";
+    const auto insert_at = model.find(object_end);
+    REQUIRE(insert_at != std::string::npos);
+    model.insert(insert_at,
+                 "<object id=\"1\" type=\"model\"><mesh><vertices/></mesh></object>");
+    write_zip(duplicate.path, {{"_rels/.rels", relationships_xml()},
+                               {"3D/3dmodel.model", model}});
+    Loaded3mf duplicate_loaded;
+    REQUIRE_FALSE(load_3mf(duplicate.path, duplicate_loaded));
+}
+
+TEST_CASE("Bambu 3MF thumbnail lookup tolerates missing optional relationships",
+          "[Format][3MF][Current]")
+{
+    const TempFile input = temp_3mf("no-thumbnail");
+    write_zip(input.path, {{"_rels/.rels", relationships_xml()},
+                           {"3D/3dmodel.model", tetrahedron_xml()}});
+    REQUIRE(bbs_3mf_get_thumbnail(input.path.string().c_str()).empty());
+    Loaded3mf loaded;
+    REQUIRE(load_3mf(input.path, loaded));
+    REQUIRE(loaded.model.objects.size() == 1);
 }
 

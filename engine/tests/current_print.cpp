@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -56,7 +58,7 @@ void add_object(Model &model, unsigned int tool, double x, double z = 1.)
     object->ensure_on_bed();
 }
 
-void add_bridge(Model &model, unsigned int model_tool)
+void add_bridge(Model &model, unsigned int model_tool, double offset_x = 0.)
 {
     ModelObject *object = model.add_object();
     TriangleMesh pillar = make_cube(4., 4., 5.);
@@ -66,6 +68,7 @@ void add_bridge(Model &model, unsigned int model_tool)
     object->add_volume(pillar);
     object->add_volume(beam);
     object->add_instance();
+    object->instances.front()->set_offset(Vec3d(offset_x, 0., 0.));
     object->config.set("extruder", int(model_tool + 1));
     object->config.set("enable_support", true);
     object->config.set("enforce_support_layers", 20);
@@ -83,10 +86,15 @@ public:
         for (ModelObject *object : model.objects)
             print.auto_assign_extruders(object);
         print.apply(model, config);
+        print.set_plate_origin(Vec3d::Zero());
         print.set_status_silent();
         print.set_no_check_flag(true);
         print.process();
         REQUIRE(print.export_gcode(output, &result) == output);
+        std::ifstream stream(output);
+        REQUIRE(stream.good());
+        gcode.assign(std::istreambuf_iterator<char>(stream),
+                     std::istreambuf_iterator<char>());
     }
 
     ~PrintFixture()
@@ -98,6 +106,7 @@ public:
     Print print;
     GCodeProcessorResult result;
     std::string output;
+    std::string gcode;
 };
 
 bool is_extrusion(const GCodeProcessorResult::MoveVertex &move)
@@ -418,4 +427,132 @@ TEST_CASE("Current print emits configured cooling and retraction settings",
     CHECK(long_fan > short_fan + 45.f);
     require_finite_moves(short_fixture.result);
     require_finite_moves(long_fixture.result);
+}
+
+TEST_CASE("Current print exports sequential support and raft before model geometry",
+          "[Print][Support][Raft][ToolOrdering][Current]")
+{
+    DynamicPrintConfig config = print_config(2);
+    config.option<ConfigOptionEnum<PrintSequence>>("print_sequence")->value =
+        PrintSequence::ByObject;
+    config.set("enable_support", true);
+    config.set("raft_layers", 2);
+
+    Model model;
+    add_bridge(model, 0, 0.);
+    add_bridge(model, 0, 70.);
+    Print print;
+    for (ModelObject *object : model.objects)
+        print.auto_assign_extruders(object);
+    print.apply(model, config);
+    print.set_status_silent();
+    print.set_no_check_flag(true);
+    print.process();
+
+    REQUIRE(print.is_sequential_print());
+    REQUIRE(print.objects().size() == 2);
+    REQUIRE(print.sequential_print_data().has_value());
+    for (const PrintObject *object : print.objects()) {
+        REQUIRE_FALSE(object->support_layers().empty());
+        REQUIRE(object->support_layers().size() >= 2);
+        CHECK(std::any_of(object->support_layers().begin(),
+                          object->support_layers().end(),
+                          [](const SupportLayer *layer) {
+                              return !layer->support_fills.empty() &&
+                                     layer->support_fills.total_volume() > 0.;
+                          }));
+    }
+    CHECK_FALSE(print.sequential_print_data()->print_object_order.empty());
+    CHECK(std::all_of(print.objects().begin(), print.objects().end(),
+                      [](const PrintObject *object) {
+                          return !object->layers().empty();
+                      }));
+    require_finite_print_geometry(print);
+}
+
+TEST_CASE("Current print orders different-diameter nozzles across the layer",
+          "[Print][ToolOrdering][MultiNozzle][Current]")
+{
+    DynamicPrintConfig config = print_config(2);
+    config.option<ConfigOptionInts>("first_layer_print_sequence")->values =
+        { 1, 0 };
+    config.option<ConfigOptionFloats>("nozzle_diameter")->values =
+        { 0.35, 0.6 };
+
+    Model model;
+    add_object(model, 0, 0.);
+    add_object(model, 1, 25.);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_three_tools.gcode");
+
+    REQUIRE_FALSE(fixture.print.tool_ordering().empty());
+    CHECK(fixture.print.tool_ordering().front().extruders ==
+          std::vector<unsigned int>({ 0, 1 }));
+    for (unsigned char tool = 0; tool < 2; ++tool)
+        CHECK(std::any_of(fixture.result.moves.begin(), fixture.result.moves.end(),
+                          [tool](const auto &move) {
+                              return is_extrusion(move) &&
+                                     move.extruder_id == tool;
+                          }));
+    const auto changes = tool_changes(fixture.result);
+    REQUIRE_FALSE(changes.empty());
+    CHECK((changes.front() == 1 || changes.front() == 0));
+    CHECK(std::find(changes.begin(), changes.end(), 1) != changes.end());
+    const auto first_extrusion = std::find_if(
+        fixture.result.moves.begin(), fixture.result.moves.end(), is_extrusion);
+    REQUIRE(first_extrusion != fixture.result.moves.end());
+    CHECK(first_extrusion->extruder_id == 0);
+    CHECK(fixture.print.config().nozzle_diameter.get_at(0) == Approx(0.35));
+    CHECK(fixture.print.config().nozzle_diameter.get_at(1) == Approx(0.6));
+    require_finite_print_geometry(fixture.print);
+    require_finite_moves(fixture.result);
+}
+
+TEST_CASE("Current print keeps custom GCode around a fixed-height layer grid",
+          "[Print][GCode][LayerHeight][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    config.set("layer_height", 0.25);
+    config.set("initial_layer_print_height", 0.35);
+    config.set("machine_start_gcode", std::string("; CURRENT-START\n"));
+    config.set("machine_end_gcode", std::string("; CURRENT-END\n"));
+
+    Model model;
+    add_object(model, 0, 0., 2.);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_gcode_markers.gcode");
+
+    const std::string::size_type start = fixture.gcode.find("; CURRENT-START");
+    REQUIRE(start != std::string::npos);
+    REQUIRE(fixture.gcode.find("; CURRENT-END") != std::string::npos);
+    const PrintObject &object = *fixture.print.objects().front();
+    REQUIRE(object.layers().size() >= 7);
+    CHECK(object.layers().front()->print_z == Approx(0.35));
+    for (size_t i = 1; i < object.layers().size(); ++i)
+        CHECK(object.layers()[i]->print_z - object.layers()[i - 1]->print_z ==
+              Approx(0.25).epsilon(0.01));
+    CHECK(object.layers().back()->print_z == Approx(2.1));
+
+    for (const auto &move : fixture.result.moves)
+        if (is_extrusion(move))
+            CHECK(move.print_z >= 0.35f - 1.e-3f);
+    require_finite_print_geometry(fixture.print);
+}
+
+TEST_CASE("Current print rejects a model below the complete printable layer height",
+          "[Print][LayerHeight][Invalid][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    config.set("layer_height", 0.5);
+    config.set("initial_layer_print_height", 0.5);
+    Model model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(8., 8., 0.05));
+    object->add_instance();
+
+    Print print;
+    print.apply(model, config);
+    print.set_status_silent();
+    print.set_no_check_flag(true);
+    REQUIRE_THROWS_AS(print.process(), Slic3r::SlicingError);
 }

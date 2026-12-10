@@ -159,6 +159,18 @@ double total_support_volume(const PrintObject &object)
     return volume;
 }
 
+Points support_path_points(const PrintObject &object, ExtrusionRole role)
+{
+    Points points;
+    for (const SupportLayer *layer : object.support_layers()) {
+        const ExtrusionEntityCollection flattened = layer->support_fills.flatten();
+        for (const ExtrusionEntity *entity : flattened.entities)
+            if (entity->role() == role)
+                entity->collect_points(points);
+    }
+    return points;
+}
+
 void require_valid_support(const Print &print)
 {
     REQUIRE_FALSE(print.objects().empty());
@@ -446,4 +458,163 @@ TEST_CASE("Current support builds a five-layer raft above the model layer grid",
     REQUIRE(layers.front()->print_z == Approx(0.3));
     REQUIRE(layers.back()->print_z > layers.front()->print_z + 1.);
     REQUIRE(has_support_role(*print.objects().front(), erSupportMaterial));
+}
+
+TEST_CASE("Current normal support base patterns produce distinct printable geometry",
+          "[Support][BasePattern][Geometry][Current]")
+{
+    Model grid_model;
+    add_perforated_overhang(grid_model);
+    DynamicPrintConfig grid_config = support_defaults();
+    grid_config.set("enable_support", true);
+    grid_config.set_deserialize_strict("support_type", "normal(auto)");
+    grid_config.set_deserialize_strict("support_base_pattern", "rectilinear-grid");
+    grid_config.set("support_base_pattern_spacing", 1.0);
+    Print grid_print;
+    process_print(grid_print, grid_model, grid_config);
+
+    Model honeycomb_model;
+    add_perforated_overhang(honeycomb_model);
+    DynamicPrintConfig honeycomb_config = grid_config;
+    honeycomb_config.set_deserialize_strict("support_base_pattern", "honeycomb");
+    honeycomb_config.set("support_base_pattern_spacing", 3.0);
+    Print honeycomb_print;
+    process_print(honeycomb_print, honeycomb_model, honeycomb_config);
+
+    require_valid_support(grid_print);
+    require_valid_support(honeycomb_print);
+    const PrintObject &grid_object = *grid_print.objects().front();
+    const PrintObject &honeycomb_object = *honeycomb_print.objects().front();
+    REQUIRE(has_support_role(grid_object, erSupportMaterial));
+    REQUIRE(has_support_role(honeycomb_object, erSupportMaterial));
+    REQUIRE(total_support_volume(grid_object) > 0.);
+    REQUIRE(total_support_volume(honeycomb_object) > 0.);
+    const auto grid_layers = grid_object.support_layers();
+    const auto honeycomb_layers = honeycomb_object.support_layers();
+    REQUIRE(grid_layers.front()->print_z > 0.);
+    REQUIRE(grid_layers.back()->print_z > grid_layers.front()->print_z);
+    REQUIRE(honeycomb_layers.front()->print_z > 0.);
+    REQUIRE(honeycomb_layers.back()->print_z >
+            honeycomb_layers.front()->print_z);
+    const Points grid_points =
+        support_path_points(grid_object, erSupportMaterial);
+    const Points honeycomb_points =
+        support_path_points(honeycomb_object, erSupportMaterial);
+    REQUIRE_FALSE(grid_points.empty());
+    REQUIRE_FALSE(honeycomb_points.empty());
+    const bool paths_equal =
+        grid_points.size() == honeycomb_points.size()
+        && std::equal(grid_points.begin(), grid_points.end(),
+                      honeycomb_points.begin());
+    CHECK_FALSE(paths_equal);
+    CHECK(total_support_volume(grid_object) !=
+          Approx(total_support_volume(honeycomb_object)));
+}
+
+TEST_CASE("Current support interface patterns retain fill at dense and loose spacing",
+          "[Support][Interface][Geometry][Current]")
+{
+    Model dense_model;
+    add_perforated_overhang(dense_model);
+    DynamicPrintConfig dense_config = support_defaults();
+    dense_config.set("enable_support", true);
+    dense_config.set_deserialize_strict("support_type", "normal(auto)");
+    dense_config.set_deserialize_strict("support_interface_pattern",
+                                        "rectilinear_interlaced");
+    dense_config.set("support_interface_spacing", 0.1);
+    dense_config.set("support_interface_top_layers", 3);
+    dense_config.set("support_interface_bottom_layers", 2);
+    Print dense_print;
+    process_print(dense_print, dense_model, dense_config);
+
+    Model loose_model;
+    add_perforated_overhang(loose_model);
+    DynamicPrintConfig loose_config = dense_config;
+    loose_config.set_deserialize_strict("support_interface_pattern", "concentric");
+    loose_config.set("support_interface_spacing", 0.5);
+    Print loose_print;
+    process_print(loose_print, loose_model, loose_config);
+
+    require_valid_support(dense_print);
+    require_valid_support(loose_print);
+    const PrintObject &dense_object = *dense_print.objects().front();
+    const PrintObject &loose_object = *loose_print.objects().front();
+    REQUIRE(has_support_role(dense_object, erSupportMaterialInterface));
+    REQUIRE(has_support_role(loose_object, erSupportMaterialInterface));
+    CHECK(total_support_volume(dense_object) >
+          total_support_volume(loose_object));
+}
+
+TEST_CASE("Current tree support parameters change branch and interface geometry",
+          "[Support][TreeSupport3D][Geometry][Current]")
+{
+    Model slim_model;
+    add_perforated_overhang(slim_model);
+    DynamicPrintConfig slim_config = support_defaults();
+    slim_config.set("enable_support", true);
+    slim_config.set_deserialize_strict("support_type", "tree(auto)");
+    slim_config.set_deserialize_strict("support_style", "tree_strong");
+    slim_config.set("tree_support_branch_angle", 55.);
+    slim_config.set("tree_support_branch_distance", 2.);
+    slim_config.set("tree_support_branch_diameter", 1.5);
+    slim_config.set("tree_support_tip_diameter", 0.3);
+    slim_config.set("support_interface_top_layers", 2);
+    Print slim_print;
+    process_print(slim_print, slim_model, slim_config);
+
+    Model stout_model;
+    add_perforated_overhang(stout_model);
+    DynamicPrintConfig stout_config = slim_config;
+    stout_config.set("tree_support_branch_angle", 20.);
+    stout_config.set("tree_support_branch_distance", 6.);
+    stout_config.set("tree_support_branch_diameter", 8.);
+    stout_config.set("tree_support_tip_diameter", 2.);
+    Print stout_print;
+    process_print(stout_print, stout_model, stout_config);
+
+    require_valid_support(slim_print);
+    require_valid_support(stout_print);
+    const PrintObject &slim_object = *slim_print.objects().front();
+    const PrintObject &stout_object = *stout_print.objects().front();
+    REQUIRE(has_support_role(slim_object, erSupportMaterial));
+    REQUIRE(has_support_role(stout_object, erSupportMaterial));
+    REQUIRE(has_support_role(slim_object, erSupportMaterialInterface));
+    REQUIRE(has_support_role(stout_object, erSupportMaterialInterface));
+    CHECK(total_support_volume(slim_object) !=
+          Approx(total_support_volume(stout_object)));
+}
+
+TEST_CASE("Current manual overhang enforcer is bounded by the selected support style",
+          "[Support][OverhangEnforcer][Geometry][Current]")
+{
+    Model grid_model;
+    add_bridge_with_enforcer(grid_model);
+    DynamicPrintConfig grid_config = support_defaults();
+    grid_config.set("enable_support", true);
+    grid_config.set("max_bridge_length", 0.);
+    grid_config.set_deserialize_strict("support_type", "normal(manual)");
+    grid_config.set_deserialize_strict("support_style", "grid");
+    grid_config.set_deserialize_strict("support_base_pattern", "rectilinear-grid");
+    grid_config.set("support_interface_top_layers", 1);
+    Print grid_print;
+    process_print(grid_print, grid_model, grid_config);
+
+    Model snug_model;
+    add_bridge_with_enforcer(snug_model);
+    DynamicPrintConfig snug_config = grid_config;
+    snug_config.set_deserialize_strict("support_style", "snug");
+    snug_config.set_deserialize_strict("support_base_pattern", "rectilinear");
+    Print snug_print;
+    process_print(snug_print, snug_model, snug_config);
+
+    require_valid_support(grid_print);
+    require_valid_support(snug_print);
+    const PrintObject &grid_object = *grid_print.objects().front();
+    const PrintObject &snug_object = *snug_print.objects().front();
+    REQUIRE(grid_object.support_layers().front()->print_z ==
+            snug_object.support_layers().front()->print_z);
+    CHECK(total_support_volume(grid_object) !=
+          Approx(total_support_volume(snug_object)));
+    REQUIRE(has_support_role(grid_object, erSupportMaterialInterface));
+    REQUIRE(has_support_role(snug_object, erSupportMaterialInterface));
 }

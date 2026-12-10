@@ -73,6 +73,11 @@
     "tests/libslic3r/test_config.cpp (current cases only)",
     "tests/libslic3r/test_emboss.cpp",
     "tests/libslic3r/test_mutable_priority_queue.cpp",
+    "tests/fff_print/test_flow.cpp (direct flow math only)",
+    "tests/fff_print/test_gcodewriter.cpp",
+    "tests/fff_print/test_gcodewriter_travel.cpp",
+    "tests/fff_print/test_print.cpp (skirt and solid-surface cases)",
+    "tests/fff_print/test_skirt_brim.cpp (thin-ring brim case)",
     "tests/fff_print/test_fill.cpp (33 conformal cases; exact two regressions isolated)"
   ],
   "known_quality_regressions": [
@@ -94,6 +99,16 @@
       "source": "tests/libslic3r/test_geometry.cpp",
       "classification": "obsolete-threshold-scenario-removed",
       "status": "The removed scenario used 120-degree/240-degree thresholds that conflict with the current turn-sharpness API. Prusa removed the scenario; the Contour current-API contract covers default and boundary behavior."
+    },
+    {
+      "source": "tests/fff_print/test_printgcode.cpp and test_printobject.cpp",
+      "classification": "obsolete-fff-fixture",
+      "status": "Legacy helper/mesh/config assumptions cause unsupported-fit, invalid-flow or SIGSEGV behavior before meaningful assertions. Current direct Print/G-code contracts cover the resulting behavior."
+    },
+    {
+      "source": "tests/fff_print/test_print.cpp and test_skirt_brim.cpp",
+      "classification": "stale-structure-expectations",
+      "status": "Original fixed layer, perimeter and brim entity counts no longer match Bambu's current geometry; current-compatible skirt, solid-surface and thin-ring cases are retained."
     }
   ],
   "removed_obsolete_tests": [

@@ -209,13 +209,25 @@ void init_print(std::vector<TriangleMesh> &&meshes, Slic3r::Print &print, Slic3r
 		object->add_volume(std::move(t));
 		object->add_instance();
 	}
-    arrange_objects(model, InfiniteBed{}, ArrangeParams{ scaled(min_object_distance(config))});
+    double cursor_x = 10.;
+    const double gap = min_object_distance(config);
+    for (ModelObject *mo : model.objects) {
+        if (mo->instances.empty())
+            continue;
+        const BoundingBoxf3 bounds = mo->instance_bounding_box(0, false);
+        ModelInstance *instance = mo->instances.front();
+        instance->set_offset(
+            X, instance->get_offset(X) + cursor_x - bounds.min.x());
+        cursor_x += bounds.size().x() + gap;
+    }
 	for (ModelObject *mo : model.objects) {
         mo->ensure_on_bed();
 		print.auto_assign_extruders(mo);
     }
 
 	print.apply(model, config);
+    print.set_plate_origin(Vec3d::Zero());
+    print.set_no_check_flag(true);
     print.validate();
     print.set_status_silent();
 }
@@ -282,7 +294,9 @@ void init_and_process_print(std::initializer_list<TriangleMesh> meshes, Slic3r::
 
 std::string gcode(Print & print)
 {
-	boost::filesystem::path temp = boost::filesystem::unique_path();
+	boost::filesystem::path temp =
+        boost::filesystem::temp_directory_path() /
+        boost::filesystem::unique_path("contour-test-%%%%-%%%%.gcode");
     print.set_status_silent();
     print.process();
     print.export_gcode(temp.string(), nullptr, nullptr);

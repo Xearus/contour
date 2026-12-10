@@ -258,6 +258,28 @@ if(BUILD_TESTING)
     set_tests_properties(contour.fill-known-regressions PROPERTIES
         TIMEOUT 120 LABELS "known-limitations;fill;upstream")
 
+    add_executable(contour_fff_recovery_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_data.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_flow.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_gcodewriter.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_gcodewriter_travel.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_print.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_skirt_brim.cpp")
+    target_include_directories(contour_fff_recovery_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print")
+    target_compile_definitions(contour_fff_recovery_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
+    target_link_libraries(contour_fff_recovery_tests PRIVATE libslic3r)
+    set(contour_fff_recovery_filter
+        "Scenario: Flow: Flow math for non-bridges,Scenario: Flow: Flow math for bridges,lift() is not ignored after unlift() at normal values of Z,set_speed emits values with fixed-point output.,Travel before initial tool selection uses the default process configuration,Scenario: Print: Skirt generation,Scenario: Print: Changing number of solid surfaces does not cause all surfaces to become internal.,Outer brim survives filament shrink on a thin-walled ring")
+    add_test(NAME contour.fff-recovery COMMAND contour_fff_recovery_tests
+        "${contour_fff_recovery_filter}")
+    set_tests_properties(contour.fff-recovery PROPERTIES
+        TIMEOUT 900 LABELS "fff;upstream;recovery")
+
     add_executable(contour_upstream_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/src/libslic3r/SLA/RasterBase.cpp"

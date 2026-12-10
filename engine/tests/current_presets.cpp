@@ -1,9 +1,11 @@
 #include <catch2/catch.hpp>
 
 #include <boost/filesystem.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Preset.hpp"
@@ -116,6 +118,124 @@ size_t load_bundled_anker(PresetBundle &bundle)
         ForwardCompatibilitySubstitutionRule::Disable);
     REQUIRE(loaded.first.empty());
     return loaded.second;
+}
+
+struct ManifestPreset {
+    std::string name;
+    std::string sub_path;
+};
+
+struct VendorManifest {
+    std::vector<ManifestPreset> process;
+    std::vector<ManifestPreset> filament;
+    std::vector<ManifestPreset> machine;
+    std::vector<ManifestPreset> models;
+};
+
+nlohmann::json read_profile_json(const boost::filesystem::path &path)
+{
+    REQUIRE(boost::filesystem::is_regular_file(path));
+    std::ifstream stream(path.string());
+    REQUIRE(stream.is_open());
+    nlohmann::json profile;
+    REQUIRE_NOTHROW(stream >> profile);
+    REQUIRE(profile.is_object());
+    return profile;
+}
+
+std::vector<ManifestPreset> manifest_presets(
+    const nlohmann::json &manifest, const char *category,
+    const boost::filesystem::path &vendor_path)
+{
+    REQUIRE(manifest.contains(category));
+    REQUIRE(manifest.at(category).is_array());
+
+    std::vector<ManifestPreset> presets;
+    for (const nlohmann::json &entry : manifest.at(category)) {
+        REQUIRE(entry.is_object());
+        REQUIRE(entry.contains("name"));
+        REQUIRE(entry.at("name").is_string());
+        REQUIRE(entry.contains("sub_path"));
+        REQUIRE(entry.at("sub_path").is_string());
+        ManifestPreset preset{entry.at("name").get<std::string>(),
+                              entry.at("sub_path").get<std::string>()};
+        REQUIRE_FALSE(preset.name.empty());
+        REQUIRE_FALSE(preset.sub_path.empty());
+        CAPTURE(category, preset.name, preset.sub_path);
+        read_profile_json(vendor_path / preset.sub_path);
+        presets.push_back(std::move(preset));
+    }
+    return presets;
+}
+
+VendorManifest read_vendor_manifest(const std::string &vendor)
+{
+    const boost::filesystem::path profiles = bundled_profiles_path();
+    const nlohmann::json manifest =
+        read_profile_json(profiles / (vendor + ".json"));
+    REQUIRE(manifest.contains("name"));
+    REQUIRE(manifest.at("name").is_string());
+    REQUIRE_FALSE(manifest.at("name").get<std::string>().empty());
+    REQUIRE(manifest.contains("version"));
+    REQUIRE(manifest.at("version").is_string());
+
+    const boost::filesystem::path vendor_path = profiles / vendor;
+    VendorManifest result;
+    result.models =
+        manifest_presets(manifest, "machine_model_list", vendor_path);
+    result.process = manifest_presets(manifest, "process_list", vendor_path);
+    result.filament = manifest_presets(manifest, "filament_list", vendor_path);
+    result.machine = manifest_presets(manifest, "machine_list", vendor_path);
+    return result;
+}
+
+bool profile_is_instantiated(const nlohmann::json &profile)
+{
+    if (!profile.contains("instantiation"))
+        return !profile.value("name", std::string()).empty() &&
+               profile.value("name", std::string()).find("gcode") ==
+                   std::string::npos;
+    return profile.at("instantiation") != "false";
+}
+
+void require_manifest_presets(
+    const std::string &vendor, const char *category,
+    const std::vector<ManifestPreset> &expected,
+    const PresetCollection &presets, size_t &loaded)
+{
+    const boost::filesystem::path vendor_path =
+        bundled_profiles_path() / vendor;
+    for (const ManifestPreset &entry : expected) {
+        const nlohmann::json profile =
+            read_profile_json(vendor_path / entry.sub_path);
+        if (!profile_is_instantiated(profile))
+            continue;
+
+        const std::string name = profile.value("name", std::string());
+        CAPTURE(vendor, category, entry.sub_path, name);
+        REQUIRE_FALSE(name.empty());
+        const Preset *preset = presets.find_preset(name);
+        REQUIRE(preset != nullptr);
+        REQUIRE(preset->is_system);
+        REQUIRE(preset->setting_id ==
+                profile.value("setting_id", std::string()));
+
+        if (presets.type() == Preset::TYPE_PRINT) {
+            REQUIRE(preset->config.has("layer_height"));
+            REQUIRE(preset->config.has("wall_loops"));
+            REQUIRE(preset->config.has("compatible_printers"));
+        } else if (presets.type() == Preset::TYPE_FILAMENT) {
+            REQUIRE(preset->config.has("filament_type"));
+            REQUIRE(preset->config.has("nozzle_temperature"));
+            REQUIRE_FALSE(preset->filament_id.empty());
+        } else {
+            REQUIRE(presets.type() == Preset::TYPE_PRINTER);
+            REQUIRE(preset->config.has("printer_model"));
+            REQUIRE(preset->config.has("printer_variant"));
+            REQUIRE(preset->config.has("nozzle_diameter"));
+        }
+        ++loaded;
+    }
 }
 
 } // namespace
@@ -676,18 +796,69 @@ TEST_CASE("Bundled vendor metadata exposes models variants and assets",
 TEST_CASE("Bundled vendor loader installs only instantiable typed presets",
           "[PresetBundle][Resource]")
 {
-    PresetBundle bundle;
-    REQUIRE(load_bundled_anker(bundle) == 21);
+    const std::vector<std::string> vendors = {
+        "Anker",   "Anycubic", "BBL",      "Creality",
+        "Elegoo",  "Geeetech", "Prusa",    "Qidi",
+        "Tronxy",  "Vivedino", "Voron",    "Voxelab"};
+    for (const std::string &vendor : vendors) {
+        CAPTURE(vendor);
+        const VendorManifest manifest = read_vendor_manifest(vendor);
+        PresetBundle bundle;
+        const auto result = bundle.load_vendor_configs_from_json(
+            bundled_profiles_path().string(), vendor,
+            PresetBundle::LoadConfigBundleAttribute::LoadSystem,
+            ForwardCompatibilitySubstitutionRule::Disable);
 
-    REQUIRE(bundle.prints.size() == 10);
-    REQUIRE(bundle.filaments.size() == 11);
-    REQUIRE(bundle.printers.size() == 3);
-    REQUIRE(bundle.prints.find_preset("fdm_process_common") == nullptr);
-    REQUIRE(bundle.filaments.find_preset("fdm_filament_pla") == nullptr);
-    REQUIRE(bundle.printers.find_preset("fdm_machine_common") == nullptr);
-    REQUIRE(bundle.prints.find_preset("0.20mm Standard @Anker") != nullptr);
-    REQUIRE(bundle.filaments.find_preset("Generic PLA @Anker") != nullptr);
-    REQUIRE(bundle.printers.find_preset("Anker M5 0.4 nozzle") != nullptr);
+        REQUIRE(result.first.empty());
+        REQUIRE(bundle.vendors.size() == 1);
+        REQUIRE(bundle.vendors.at(vendor).id == vendor);
+        REQUIRE(bundle.vendors.at(vendor).models.size() == manifest.models.size());
+        for (const ManifestPreset &model : manifest.models) {
+            CAPTURE(vendor, model.name, model.sub_path);
+            const VendorProfile &profile = bundle.vendors.at(vendor);
+            const auto model_it =
+                std::find_if(profile.models.begin(), profile.models.end(),
+                             [&model](const VendorProfile::PrinterModel &loaded) {
+                                 return loaded.id == model.name;
+                             });
+            REQUIRE(model_it != profile.models.end());
+            REQUIRE_FALSE(model_it->variants.empty());
+        }
+
+        size_t expected_loaded = 0;
+        require_manifest_presets(vendor, "process_list", manifest.process,
+                                 bundle.prints, expected_loaded);
+        require_manifest_presets(vendor, "filament_list", manifest.filament,
+                                 bundle.filaments, expected_loaded);
+        require_manifest_presets(vendor, "machine_list", manifest.machine,
+                                 bundle.printers, expected_loaded);
+        REQUIRE(result.second == expected_loaded);
+
+        const boost::filesystem::path vendor_path =
+            bundled_profiles_path() / vendor;
+        std::vector<std::string> printer_names;
+        for (const ManifestPreset &entry : manifest.machine) {
+            const nlohmann::json profile =
+                read_profile_json(vendor_path / entry.sub_path);
+            if (profile_is_instantiated(profile))
+                printer_names.push_back(
+                    profile.value("name", std::string()));
+        }
+        for (const std::string &printer_name : printer_names) {
+            CAPTURE(printer_name);
+            REQUIRE(bundle.printers.select_preset_by_name(
+                printer_name, true, true));
+            bundle.update_compatible(
+                PresetSelectCompatibleType::Always);
+            REQUIRE(bundle.printers.get_selected_preset_name() == printer_name);
+            REQUIRE(bundle.prints.get_selected_preset().is_compatible);
+            REQUIRE(bundle.filaments.get_selected_preset().is_compatible);
+            REQUIRE(bundle.prints.get_selected_preset_name() ==
+                    bundle.prints.get_selected_preset().name);
+            REQUIRE(bundle.filaments.get_selected_preset_name() ==
+                    bundle.filaments.get_selected_preset().name);
+        }
+    }
 }
 
 TEST_CASE("Bundled process preset applies inherited and local values",

@@ -9,11 +9,19 @@
 using namespace Slic3r;
 using namespace Slic3r::Test;
 
+static size_t brim_item_count(Slic3r::Print &print)
+{
+    size_t count = 0;
+    for (const auto &entry : print.get_brimMap())
+        count += entry.second.items_count();
+    return count;
+}
+
 SCENARIO("PrintObject: Perimeter generation", "[PrintObject]") {
     GIVEN("20mm cube and default config") {
         WHEN("make_perimeters() is called")  {
             Slic3r::Print print;
-            Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, { { "fill_density", 0 } });
+            Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, { { "sparse_infill_density", 0 } });
 			const PrintObject &object = *print.objects().front();
 			THEN("67 layers exist in the model") {
                 REQUIRE(object.layers().size() == 66);
@@ -37,7 +45,7 @@ SCENARIO("Print: Skirt generation", "[Print]") {
             Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
             	{ "skirt_height", 	1 },
         		{ "skirt_distance", 1 },
-        		{ "skirts", 		2 }
+                { "skirt_loops",	2 }
             });
             THEN("Skirt Extrusion collection has 2 loops in it") {
                 REQUIRE(print.skirt().items_count() == 2);
@@ -51,10 +59,10 @@ SCENARIO("Print: Changing number of solid surfaces does not cause all surfaces t
     GIVEN("sliced 20mm cube and config with top_solid_surfaces = 2 and bottom_solid_surfaces = 1") {
         Slic3r::DynamicPrintConfig config = Slic3r::DynamicPrintConfig::full_print_config();
 		config.set_deserialize_strict({
-			{ "top_solid_layers",		2 },
-			{ "bottom_solid_layers",	1 },
+			{ "top_shell_layers",		2 },
+			{ "bottom_shell_layers",	1 },
 			{ "layer_height",			0.25 }, // get a known number of layers
-			{ "first_layer_height",		0.25 }
+			{ "initial_layer_print_height", 0.25 }
 			});
         Slic3r::Print print;
         Slic3r::Model model;
@@ -75,7 +83,7 @@ SCENARIO("Print: Changing number of solid surfaces does not cause all surfaces t
         test_is_solid_infill(0, 79); // should be solid
         test_is_solid_infill(0, 78); // should be solid
         WHEN("Model is re-sliced with top_solid_layers == 3") {
-			config.set("top_solid_layers", 3);
+			config.set("top_shell_layers", 3);
 			print.apply(model, config);
             print.process();
             THEN("Print object does not have 0 solid bottom layers.") {
@@ -95,33 +103,33 @@ SCENARIO("Print: Brim generation", "[Print]") {
         WHEN("Brim is set to 3mm")  {
 	        Slic3r::Print print;
 	        Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-	        	{ "first_layer_extrusion_width", 	1 },
+                { "initial_layer_line_width",		1 },
 	        	{ "brim_width", 					3 }
 	        });
             THEN("Brim Extrusion collection has 3 loops in it") {
-                REQUIRE(print.brim().items_count() == 3);
+                REQUIRE(brim_item_count(print) == 3);
             }
         }
         WHEN("Brim is set to 6mm")  {
 	        Slic3r::Print print;
 	        Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-	        	{ "first_layer_extrusion_width", 	1 },
+                { "initial_layer_line_width",		1 },
 	        	{ "brim_width", 					6 }
 	        });
             THEN("Brim Extrusion collection has 6 loops in it") {
-                REQUIRE(print.brim().items_count() == 6);
+                REQUIRE(brim_item_count(print) == 6);
             }
         }
         WHEN("Brim is set to 6mm, extrusion width 0.5mm")  {
 	        Slic3r::Print print;
 	        Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-	        	{ "first_layer_extrusion_width", 	1 },
+                { "initial_layer_line_width",		1 },
 	        	{ "brim_width", 					6 },
-	        	{ "first_layer_extrusion_width", 	0.5 }
+                { "initial_layer_line_width",		0.5 }
 	        });
 			print.process();
             THEN("Brim Extrusion collection has 12 loops in it") {
-                REQUIRE(print.brim().items_count() == 14);
+                REQUIRE(brim_item_count(print) == 14);
             }
         }
     }

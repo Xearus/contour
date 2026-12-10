@@ -130,6 +130,51 @@ if(BUILD_TESTING)
     set_tests_properties(contour.current-support PROPERTIES
         TIMEOUT 300 LABELS "support;pipeline")
 
+    add_executable(contour_current_gcode_processor_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_gcode_processor.cpp")
+    target_include_directories(contour_current_gcode_processor_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_gcode_processor_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_gcode_processor_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-gcode-processor
+        COMMAND contour_current_gcode_processor_tests)
+    set_tests_properties(contour.current-gcode-processor PROPERTIES
+        TIMEOUT 120 LABELS "gcode;processor;current-api")
+
+    add_executable(contour_current_presets_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_presets.cpp")
+    target_include_directories(contour_current_presets_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_presets_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_presets_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-presets COMMAND contour_current_presets_tests)
+    set_tests_properties(contour.current-presets PROPERTIES
+        TIMEOUT 120 LABELS "preset;configuration;current-api")
+
+    add_executable(contour_current_wipe_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_wipe.cpp")
+    target_include_directories(contour_current_wipe_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_wipe_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_wipe_tests PRIVATE libslic3r)
+    foreach(case
+        "Current wipe tower emits geometry for one transition"
+        "Current wipe tower preserves multiple transition structure"
+        "Current wipe tower reports changed purge volumes"
+        "Current wipe tower priming and single-tool generation are no-ops")
+        string(MAKE_C_IDENTIFIER "${case}" case_id)
+        add_test(NAME "contour.current-wipe.${case_id}"
+            COMMAND contour_current_wipe_tests "${case}")
+        set_tests_properties("contour.current-wipe.${case_id}" PROPERTIES
+            TIMEOUT 120 LABELS "gcode;wipe;current-api")
+    endforeach()
+
     add_executable(contour_fill_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_data.cpp"

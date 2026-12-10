@@ -332,6 +332,14 @@ Bambu 3MF store: cloned generic enum options now retain their enum key maps.
 The store/load test verifies mesh count, dimensions and placement instead of
 characterizing a crash.
 
+The processor/preset/wipe wave reaches **37.33% lines**, **48.11% functions**,
+and **19.38% branches** (56,548/151,470 core lines). It executes 1,556
+additional core lines through 503 G-code processor assertions, six preset
+lifecycle cases/88 assertions, and four wipe-tower geometry, purge-volume and
+no-op cases. `Preset`, `GCodeProcessor`, `WipeTower` and bundled JSON paths that
+were previously nearly absent are now executed through deterministic public
+interfaces.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

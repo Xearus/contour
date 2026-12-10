@@ -4,7 +4,6 @@
 #include <cmath>
 #include <limits>
 
-#include "libslic3r/Arrange.hpp"
 #include "libslic3r/CutSurface.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -54,21 +53,35 @@ TEST_CASE("Interior cut creates closed pieces with conserved volume", "[Cut][Cur
     REQUIRE(bounding_box(lower).max.z() == Approx(7.5).margin(1e-4));
 }
 
-TEST_CASE("CutSurface reports no patch for a non-intersecting projection",
+TEST_CASE("CutSurface extracts a finite planar surface patch",
           "[CutSurface][Current]")
 {
     const indexed_triangle_set cube = make_cube(20., 20., 20.).its;
     ExPolygons shapes;
     shapes.emplace_back(ExPolygon({
-        Point(scaled(-5.), scaled(-5.)), Point(scaled(5.), scaled(-5.)),
-        Point(scaled(5.), scaled(5.)), Point(scaled(-5.), scaled(5.))
+        Point(5, 5), Point(15, 5), Point(15, 15), Point(5, 15)
     }));
-    const Emboss::ProjectZ projection(20.);
+    const Emboss::ProjectZ projection(21.);
 
     const SurfaceCut cut = cut_surface(
         shapes, std::vector<indexed_triangle_set>{cube}, projection, 0.f);
 
-    REQUIRE(cut.indices.empty());
-    REQUIRE(cut.vertices.empty());
-    REQUIRE(cut.contours.empty());
+    REQUIRE_FALSE(cut.indices.empty());
+    REQUIRE(cut.indices.size() >= 2);
+    REQUIRE_FALSE(cut.contours.empty());
+    REQUIRE(std::all_of(cut.contours.begin(), cut.contours.end(),
+                        [](const SurfaceCut::Contour &contour) {
+                            return contour.size() >= 3;
+                        }));
+    REQUIRE(std::all_of(cut.indices.begin(), cut.indices.end(),
+                        [&](const Vec3i &triangle) {
+                            return triangle.minCoeff() >= 0 &&
+                                   triangle.maxCoeff() <
+                                       static_cast<int>(cut.vertices.size());
+                        }));
+    const BoundingBoxf3 bounds = bounding_box(cut);
+    REQUIRE(bounds.min.x() >= Approx(5.).margin(1e-4));
+    REQUIRE(bounds.min.y() >= Approx(5.).margin(1e-4));
+    REQUIRE(bounds.max.x() <= Approx(15.).margin(1e-4));
+    REQUIRE(bounds.max.y() <= Approx(15.).margin(1e-4));
 }

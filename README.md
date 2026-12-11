@@ -438,6 +438,12 @@ core lines. Fifteen cases cover model/mesh orientation, perimeter-region line
 and extrusion segmentation, RGB/RGBA and recipe behavior, SVG drawing/static
 serialization, NanoSVG parsing, bounds and polygon conversion.
 
+The circle/placeholder wave reaches **52.28% lines**, **63.26% functions**,
+and **28.59% branches** (79,453/151,978 core lines), adding 335 executed
+core lines. Eight cases cover circle fitting, arc clipping/splitting, helper
+geometry, placeholder configuration and overrides, timestamps, expressions,
+and deterministic syntax errors.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

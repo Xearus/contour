@@ -415,6 +415,13 @@ painting, subdivision and persistence; 3MF, OBJ, STL and AMF round trips and
 invalid inputs; and filament blending, mixed-material validation, flush
 prediction, gradient parsing and multi-nozzle mappings.
 
+The slicing/cut/mesh wave reaches **51.02% lines**, **61.61% functions**,
+and **27.88% branches** (77,557/152,015 core lines), adding 1,085 executed
+core lines. Twenty-two cases cover fixed/adaptive/edited layer profiles,
+cube/pyramid/tilted slicing, cut planes and connectors, CutSurface/model
+conversion, and TriangleMesh transforms, split/merge, repair, hull, STL and
+invalid/empty states.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

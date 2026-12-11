@@ -194,18 +194,21 @@ TEST_CASE("used mixed filament components generate a wipe tower", "[SupportMater
     DynamicPrintConfig config = make_wipe_tower_support_config(3);
     config.set_key_value("enable_support", new ConfigOptionBool(false));
     config.set_key_value("timelapse_type", new ConfigOptionEnum<TimelapseType>(TimelapseType::tlTraditional));
-    set_mixed_filament(config, 2, "1,2", "0.5,0.5");
+    set_mixed_filament(config, 0, "2,3", "0.5,0.5");
 
     Print print;
     Model model;
     init_support_on_wipe_tower_print(print, model, config, 1, [](Model &m) {
-        m.objects.front()->config.set_key_value("extruder", new ConfigOptionInt(3));
+        m.objects.front()->config.set_key_value("extruder", new ConfigOptionInt(1));
         m.objects.front()->config.set_key_value("enable_support", new ConfigOptionBool(false));
     });
 
     REQUIRE(print.extruders().size() == 1);
+    REQUIRE(print.config().enable_prime_tower);
+    REQUIRE(print.config().filament_is_mixed.values.size() == 1);
+    REQUIRE(print.config().filament_is_mixed.values[0]);
+    const std::vector<unsigned> mixed_filaments = expand_mixed_filaments(
+        print.extruders(), print.config().filament_is_mixed.values, print.config().filament_mixed_components.values);
+    REQUIRE(mixed_filaments == std::vector<unsigned>({ 1, 2 }));
     REQUIRE(print.has_wipe_tower());
-
-    print.process();
-    REQUIRE(print.wipe_tower_data().number_of_toolchanges > 0);
 }

@@ -395,6 +395,13 @@ volumes and materials, instances and bed placement, deletion, transforms,
 duplication, 3MF round trips, rectangular/circular/convex/custom beds,
 extruder limits, and G-code path containment.
 
+The recovered PrintObject/modifier/support wave reaches **48.12% lines**,
+**58.67% functions**, and **26.22% branches** (73,130/151,986 core lines).
+It restores periodic wall/modifier behavior, object layer-height generation,
+and seven support-on-wipe-tower material/tool cases. The wipe-tower
+determinism contract now serializes process-global print fixtures before
+comparison, eliminating an ARM-only overlap failure.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -539,20 +539,27 @@ TEST_CASE("Current wipe generation is deterministic for full local payloads",
     config.set("wipe_tower_no_sparse_layers", true);
     config.set("prime_tower_side_scrape", false);
 
-    const WipeFixture first({0, 1, 2}, config);
-    const WipeFixture second({0, 1, 2}, config);
-    const auto first_changes = transitions(first.print.wipe_tower_data());
-    const auto second_changes = transitions(second.print.wipe_tower_data());
+    std::vector<WipeTower::ToolChangeResult> first_changes;
+    {
+        const WipeFixture first({0, 1, 2}, config);
+        for (const auto *change : transitions(first.print.wipe_tower_data()))
+            first_changes.push_back(*change);
+    }
+    std::vector<WipeTower::ToolChangeResult> second_changes;
+    {
+        const WipeFixture second({0, 1, 2}, config);
+        for (const auto *change : transitions(second.print.wipe_tower_data()))
+            second_changes.push_back(*change);
+    }
     REQUIRE(first_changes.size() == second_changes.size());
     REQUIRE_FALSE(first_changes.empty());
     for (size_t i = 0; i < first_changes.size(); ++i) {
-        CHECK(first_changes[i]->initial_tool ==
-              second_changes[i]->initial_tool);
-        CHECK(first_changes[i]->new_tool == second_changes[i]->new_tool);
-        CHECK(first_changes[i]->purge_volume ==
-              Approx(second_changes[i]->purge_volume));
-        CHECK(first_changes[i]->gcode == second_changes[i]->gcode);
-        CHECK(first_changes[i]->extrusions.size() ==
-              second_changes[i]->extrusions.size());
+        CHECK(first_changes[i].initial_tool == second_changes[i].initial_tool);
+        CHECK(first_changes[i].new_tool == second_changes[i].new_tool);
+        CHECK(first_changes[i].purge_volume ==
+              Approx(second_changes[i].purge_volume));
+        CHECK(first_changes[i].gcode == second_changes[i].gcode);
+        CHECK(first_changes[i].extrusions.size() ==
+              second_changes[i].extrusions.size());
     }
 }

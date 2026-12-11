@@ -14,9 +14,16 @@ SCENARIO("PrintObject: object layer heights", "[PrintObject]") {
         WHEN("generate_object_layers() is called for 2mm layer heights and nozzle diameter of 3mm") {
             Slic3r::Print print;
             Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-        		{ "first_layer_height", 2 },
+                { "initial_layer_print_height", 2 },
 				{ "layer_height", 		2 },
-	            { "nozzle_diameter", 	3 }
+	            { "nozzle_diameter", 	3 },
+	            { "line_width", 3 },
+	            { "initial_layer_line_width", 3 },
+	            { "outer_wall_line_width", 3 },
+	            { "inner_wall_line_width", 3 },
+	            { "sparse_infill_line_width", 3 },
+	            { "internal_solid_infill_line_width", 3 },
+	            { "top_surface_line_width", 3 }
 	        });
             ConstLayerPtrsAdaptor layers = print.objects().front()->layers();
             THEN("The output vector has 10 entries") {
@@ -33,9 +40,16 @@ SCENARIO("PrintObject: object layer heights", "[PrintObject]") {
         WHEN("generate_object_layers() is called for 10mm layer heights and nozzle diameter of 11mm") {
             Slic3r::Print print;
             Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-        		{ "first_layer_height", 2 },
+                { "initial_layer_print_height", 2 },
 				{ "layer_height", 		10 },
-	            { "nozzle_diameter", 	11 }
+	            { "nozzle_diameter", 	11 },
+	            { "line_width", 11 },
+	            { "initial_layer_line_width", 11 },
+	            { "outer_wall_line_width", 11 },
+	            { "inner_wall_line_width", 11 },
+	            { "sparse_infill_line_width", 11 },
+	            { "internal_solid_infill_line_width", 11 },
+	            { "top_surface_line_width", 11 }
 	        });
             ConstLayerPtrsAdaptor layers = print.objects().front()->layers();
 			THEN("The output vector has 3 entries") {
@@ -51,9 +65,16 @@ SCENARIO("PrintObject: object layer heights", "[PrintObject]") {
         WHEN("generate_object_layers() is called for 15mm layer heights and nozzle diameter of 16mm") {
             Slic3r::Print print;
             Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-        		{ "first_layer_height", 2 },
+                { "initial_layer_print_height", 2 },
 				{ "layer_height", 		15 },
-	            { "nozzle_diameter", 	16 }
+	            { "nozzle_diameter", 	16 },
+	            { "line_width", 16 },
+	            { "initial_layer_line_width", 16 },
+	            { "outer_wall_line_width", 16 },
+	            { "inner_wall_line_width", 16 },
+	            { "sparse_infill_line_width", 16 },
+	            { "internal_solid_infill_line_width", 16 },
+	            { "top_surface_line_width", 16 }
 	        });
             ConstLayerPtrsAdaptor layers = print.objects().front()->layers();
 			THEN("The output vector has 2 entries") {
@@ -70,9 +91,16 @@ SCENARIO("PrintObject: object layer heights", "[PrintObject]") {
         WHEN("generate_object_layers() is called for 15mm layer heights and nozzle diameter of 5mm") {
             Slic3r::Print print;
             Slic3r::Test::init_and_process_print({TestMesh::cube_20x20x20}, print, {
-        		{ "first_layer_height", 2 },
+                { "initial_layer_print_height", 2 },
 				{ "layer_height", 		15 },
-	            { "nozzle_diameter", 	5 }
+	            { "nozzle_diameter", 	5 },
+	            { "line_width", 5 },
+	            { "initial_layer_line_width", 5 },
+	            { "outer_wall_line_width", 5 },
+	            { "inner_wall_line_width", 5 },
+	            { "sparse_infill_line_width", 5 },
+	            { "internal_solid_infill_line_width", 5 },
+	            { "top_surface_line_width", 5 }
 	        });
 			const std::vector<Slic3r::Layer*> &layers = print.objects().front()->layers();
 			THEN("The layer height is limited to 5mm.") {

@@ -129,6 +129,20 @@ if(BUILD_TESTING)
     add_test(NAME contour.current-support COMMAND contour_current_support_tests)
     set_tests_properties(contour.current-support PROPERTIES
         TIMEOUT 300 LABELS "support;pipeline")
+    add_executable(contour_support_wipe_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_data.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_support_material_on_wipe_tower.cpp")
+    target_include_directories(contour_support_wipe_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print")
+    target_compile_definitions(contour_support_wipe_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_support_wipe_tests PRIVATE libslic3r)
+    add_test(NAME contour.support-wipe COMMAND contour_support_wipe_tests
+        "[SupportMaterialOnWipeTower]")
+    set_tests_properties(contour.support-wipe PROPERTIES
+        TIMEOUT 300 LABELS "support;gcode;wipe;upstream")
 
     add_executable(contour_current_print_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
@@ -280,7 +294,9 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_flow.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_gcodewriter.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_gcodewriter_travel.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_periodic_modifier.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_print.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_printobject.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/fff_print/test_skirt_brim.cpp")
     target_include_directories(contour_fff_recovery_tests PRIVATE
         "${CONTOUR_UPSTREAM_DIR}/tests"
@@ -290,7 +306,7 @@ if(BUILD_TESTING)
         TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
     target_link_libraries(contour_fff_recovery_tests PRIVATE libslic3r)
     set(contour_fff_recovery_filter
-        "Scenario: Flow: Flow math for non-bridges,Scenario: Flow: Flow math for bridges,lift() is not ignored after unlift() at normal values of Z,set_speed emits values with fixed-point output.,Travel before initial tool selection uses the default process configuration,Scenario: Print: Skirt generation,Scenario: Print: Changing number of solid surfaces does not cause all surfaces to become internal.,Outer brim survives filament shrink on a thin-walled ring")
+        "Scenario: Flow: Flow math for non-bridges,Scenario: Flow: Flow math for bridges,lift() is not ignored after unlift() at normal values of Z,set_speed emits values with fixed-point output.,Travel before initial tool selection uses the default process configuration,Scenario: Print: Skirt generation,Scenario: Print: Changing number of solid surfaces does not cause all surfaces to become internal.,Outer brim survives filament shrink on a thin-walled ring,periodic_modifier_active follows skip/apply pattern,Scenario: PrintObject: Periodic modifier on a 20mm cube,Scenario: PrintObject: Later non-periodic modifier still applies on skip layers,Scenario: PrintObject: Modifier ignore infill keeps parent sparse infill,Scenario: PrintObject: object layer heights")
     add_test(NAME contour.fff-recovery COMMAND contour_fff_recovery_tests
         "${contour_fff_recovery_filter}")
     set_tests_properties(contour.fff-recovery PROPERTIES

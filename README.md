@@ -426,6 +426,12 @@ cube/pyramid/tilted slicing, cut planes and connectors, CutSurface/model
 conversion, and TriangleMesh transforms, split/merge, repair, hull, STL and
 invalid/empty states.
 
+The perimeter/fill/config wave reaches **51.39% lines**, **61.92% functions**,
+and **28.11% branches** (78,096/151,958 core lines), adding 539 executed core
+lines. Twelve cases cover classic and Arachne perimeter tool paths, direct
+rectilinear/concentric factory variants on solid and holed islands, and
+PrintApply model/configuration lifecycle and invalidation.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

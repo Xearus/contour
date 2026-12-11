@@ -177,9 +177,12 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_extrusion_simulator.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_rectilinear.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_mesh_formats.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_model.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_perimeter.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")

@@ -388,6 +388,13 @@ and conformal infill on solid and holed geometry. It also recovers the
 current-compatible geometry and marching-squares suites, documenting the
 remaining three raster topology expectations as unresolved behavior.
 
+The model/build-volume wave reaches **47.90% lines**, **58.43% functions**,
+and **26.07% branches** (72,808/151,986 core lines), adding 742 executed core
+lines. Sixteen deterministic cases cover model ownership, copy/clone IDs,
+volumes and materials, instances and bed placement, deletion, transforms,
+duplication, 3MF round trips, rectangular/circular/convex/custom beds,
+extruder limits, and G-code path containment.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -156,9 +156,11 @@ if(BUILD_TESTING)
 
     add_executable(contour_current_advanced_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_buildvolume.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_calib.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
-        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp")
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_model.cpp")
     target_include_directories(contour_current_advanced_tests PRIVATE
         "${CONTOUR_UPSTREAM_DIR}/tests")
     target_compile_definitions(contour_current_advanced_tests PRIVATE

@@ -408,6 +408,13 @@ executed core lines. Eleven deterministic cases cover assembly step/tree
 serialization, model rebinding, invalid and multi-object inputs, extrusion
 paths and accumulators, coordinate shifts, reset, and every simulation mode.
 
+The triangle/format/mixing wave reaches **50.31% lines**, **60.73%**
+functions, and **27.51% branches** (76,472/152,007 core lines), adding 1,994
+executed core lines. Twenty-four cases cover TriangleSelector mutation,
+painting, subdivision and persistence; 3MF, OBJ, STL and AMF round trips and
+invalid inputs; and filament blending, mixed-material validation, flush
+prediction, gradient parsing and multi-nozzle mappings.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

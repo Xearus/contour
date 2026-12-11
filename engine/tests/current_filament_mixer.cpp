@@ -1,0 +1,398 @@
+#include <catch2/catch.hpp>
+
+#include "libslic3r/FilamentMixer.hpp"
+#include "libslic3r/FlushVolCalc.hpp"
+#include "libslic3r/MultiNozzleUtils.hpp"
+#include "libslic3r/Utils.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numeric>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace Slic3r;
+using MultiNozzleUtils::NozzleInfo;
+
+namespace {
+
+std::string repository_resources()
+{
+    std::string file(__FILE__);
+    const std::string suffix = "/engine/tests/current_filament_mixer.cpp";
+    const size_t absolute_pos = file.rfind(suffix);
+    if (absolute_pos != std::string::npos)
+        return file.substr(0, absolute_pos) + "/resources";
+    REQUIRE(file == "engine/tests/current_filament_mixer.cpp");
+    return "resources";
+}
+
+void enable_test_resources()
+{
+    set_resources_dir(repository_resources());
+}
+
+bool is_rgb_hex(const std::string &value)
+{
+    return value.size() == 7 && value.front() == '#' &&
+           std::all_of(value.begin() + 1, value.end(), [](unsigned char c) {
+               return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+           });
+}
+
+NozzleInfo nozzle(int id, int extruder, NozzleVolumeType volume = nvtStandard)
+{
+    NozzleInfo result;
+    result.group_id = id;
+    result.extruder_id = extruder;
+    result.volume_type = volume;
+    result.diameter = "0.40";
+    return result;
+}
+
+} // namespace
+
+TEST_CASE("Current filament mixer produces finite deterministic pigment colors",
+          "[FilamentMixer][Color][Current]")
+{
+    enable_test_resources();
+
+    unsigned char r = 0, g = 0, b = 0;
+    filament_mixer_lerp(0, 33, 133, 252, 211, 0, .5f, &r, &g, &b);
+    CHECK(std::array<unsigned char, 3>{r, g, b} ==
+          std::array<unsigned char, 3>{47, 141, 56});
+
+    const std::vector<std::string> outputs = {
+        blend_color("#000000", "#FFFFFF", 0.f),
+        blend_color("#000000", "#FFFFFF", .25f),
+        blend_color("#000000", "#FFFFFF", .5f),
+        blend_color("#000000", "#FFFFFF", .75f),
+        blend_color("#000000", "#FFFFFF", 1.f)
+    };
+    REQUIRE(std::all_of(outputs.begin(), outputs.end(), is_rgb_hex));
+    CHECK(outputs.front() == "#000000");
+    CHECK(outputs.back() == "#FFFFFF");
+    CHECK(outputs[1] != outputs[0]);
+    CHECK(outputs[2] != outputs[1]);
+    CHECK(outputs[3] != outputs[2]);
+    CHECK(outputs[4] != outputs[3]);
+
+    float fr = 0.f, fg = 0.f, fb = 0.f;
+    filament_mixer_lerp_float(0.f, 0.f, 1.f, 1.f, 1.f, 0.f, .5f,
+                               &fr, &fg, &fb);
+    CHECK(std::isfinite(fr));
+    CHECK(std::isfinite(fg));
+    CHECK(std::isfinite(fb));
+    CHECK(fr >= 0.f);
+    CHECK(fr <= 1.f);
+    CHECK(fg >= 0.f);
+    CHECK(fg <= 1.f);
+    CHECK(fb >= 0.f);
+    CHECK(fb <= 1.f);
+
+    filament_mixer_lerp_linear_float(-2.f, .5f, 3.f, 1.f, 0.f, 0.f, .5f,
+                                    &fr, &fg, &fb);
+    CHECK(std::isfinite(fr));
+    CHECK(std::isfinite(fg));
+    CHECK(std::isfinite(fb));
+    CHECK(fr >= 0.f);
+    CHECK(fr <= 1.f);
+    CHECK(fg >= 0.f);
+    CHECK(fg <= 1.f);
+    CHECK(fb >= 0.f);
+    CHECK(fb <= 1.f);
+}
+
+TEST_CASE("Current filament mixer handles weighted and invalid color inputs",
+          "[FilamentMixer][Color][Invalid][Current]")
+{
+    enable_test_resources();
+
+    CHECK(blend_color_multi({}, {}) == "#000000");
+    CHECK(blend_color_multi({"#123456"}, {7}) == "#123456");
+    CHECK(blend_color_multi({"#123456", "#ABCDEF"}, {0, 0}) == "#000000");
+    CHECK(blend_color_multi({"#102030"}, {0}) == "#102030");
+
+    const std::string generated =
+        blend_color_multi({"#FF0000", "#00FF00", "#0000FF"}, {1, 2, 3});
+    CHECK(is_rgb_hex(generated));
+    CHECK(generated != "#000000");
+
+    CHECK(is_rgb_hex(blend_color("not-a-color", "#FFFFFF", .5f)));
+    CHECK(is_rgb_hex(blend_color("#FFFFFF", "not-a-color", .5f)));
+
+    const std::string repeated =
+        blend_color_multi({"#2468AC", "#C86420", "#22AABB"}, {2, 5, 3});
+    CHECK(blend_color_multi({"#2468AC", "#C86420", "#22AABB"}, {2, 5, 3}) ==
+          repeated);
+}
+
+TEST_CASE("Current mixed material ratios normalize and preserve invalid semantics",
+          "[FilamentMixer][Material][Ratios][Current]")
+{
+    CHECK(parse_mixed_components("1, 3,garbage,-2,0,4") ==
+          std::vector<unsigned int>({1, 3, 0, 4}));
+
+    const std::vector<double> normalized = parse_mixed_ratios("2,3,5", 3);
+    REQUIRE(normalized.size() == 3);
+    CHECK(normalized[0] == Approx(.2));
+    CHECK(normalized[1] == Approx(.3));
+    CHECK(normalized[2] == Approx(.5));
+    CHECK(std::accumulate(normalized.begin(), normalized.end(), 0.) ==
+          Approx(1.));
+
+    CHECK(parse_mixed_ratios("0.8,broken", 2) ==
+          std::vector<double>({.5, .5}));
+    const std::vector<double> equal = parse_mixed_ratios("", 3);
+    REQUIRE(equal.size() == 3);
+    CHECK(equal[0] == Approx(1. / 3.));
+    CHECK(equal[1] == Approx(1. / 3.));
+    CHECK(equal[2] == Approx(1. / 3.));
+    CHECK(parse_mixed_ratios("1,2,3", 0).empty());
+}
+
+TEST_CASE("Current mixed material integrity and expansion use physical slots",
+          "[FilamentMixer][Material][Current]")
+{
+    const std::vector<unsigned char> mixed = {0, 0, 1, 1};
+    const std::vector<std::string> components = {"", "", "1,2", "2,9"};
+
+    CHECK(has_any_mixed_filament(mixed));
+    CHECK_FALSE(has_any_mixed_filament({0, 0}));
+    CHECK(check_mixed_filament_integrity(mixed, components, 2) ==
+          std::vector<size_t>({3}));
+    CHECK(expand_mixed_filaments({1, 2, 2, 3}, mixed, components) ==
+          std::vector<unsigned int>({0, 1, 8}));
+
+    auto remapped = components;
+    remap_mixed_components_on_delete(mixed, remapped, 2);
+    CHECK(remapped[2] == "1,0");
+    CHECK(remapped[3] == "0,8");
+
+    std::vector<std::set<int>> unprintables = {{2, 3}, {-1, 1}};
+    expand_mixed_slots_in_unprintables(unprintables, mixed, components);
+    CHECK(unprintables[0] == std::set<int>({0, 1, 8}));
+    CHECK(unprintables[1] == std::set<int>({-1, 1}));
+}
+
+TEST_CASE("Current mixed material checks types diameters and validation errors",
+          "[FilamentMixer][Material][Invalid][Current]")
+{
+    const std::vector<unsigned char> mixed = {0, 0, 1, 0};
+    const std::vector<std::string> components = {"", "", "1,2", ""};
+
+    CHECK(check_mixed_filament_type_consistency(
+              mixed, components, {"PLA", "PETG"}) ==
+          std::vector<size_t>({2}));
+    CHECK(check_mixed_filament_type_consistency(
+              mixed, components, {"PLA", "PLA"}).empty());
+    CHECK(check_mixed_filament_diameter_consistency(
+              mixed, components, {"1.75", "2.85"}) ==
+          std::vector<size_t>({2}));
+    CHECK(check_mixed_filament_diameter_consistency(
+              mixed, components, {"1.75", "1.75"}).empty());
+
+    CHECK(validate_mixed_filament_params(
+              mixed, components, {"", "", "1,0", ""}, {0, 0, 0, 0},
+              {"", "", "", ""}, {"", "", "", ""}).count(
+              "filament_mixed_sublayer_ratios") == 1);
+
+    const auto errors = validate_mixed_filament_params(
+        {0, 0, 1}, {"", "", "1,2"},
+        {"", "", "0.5,0.5"}, {0, 0, 1},
+        {"", "", "0,1.2"}, {"", "", "0.2,0.3"});
+    CHECK(errors.count("filament_mixed_gradient_range") == 1);
+    CHECK(errors.count("filament_mixed_gradient_curve") == 1);
+
+    const auto duplicate = validate_mixed_filament_params(
+        {0, 0, 1}, {"", "", "1,1"}, {"", "", "0.5,0.5"},
+        {0, 0, 0}, {"", "", ""}, {"", "", ""});
+    REQUIRE(duplicate.count("filament_mixed_components") == 1);
+    CHECK(duplicate.at("filament_mixed_components").find("duplicate") !=
+          std::string::npos);
+
+    const auto orphaned = validate_mixed_filament_params(
+        {0, 0}, {"1,2", ""}, {"", ""}, {0, 0}, {"", ""}, {"", ""});
+    REQUIRE(orphaned.count("filament_is_mixed") == 1);
+    CHECK(orphaned.at("filament_is_mixed").find("must be set") !=
+          std::string::npos);
+}
+
+TEST_CASE("Current gradient curves clamp parse sample and serialize",
+          "[FilamentMixer][Ratios][Gradient][Current]")
+{
+    CHECK(parse_gradient_curve("").empty());
+    CHECK(parse_gradient_curve("0.5,0.5").empty());
+
+    const GradientCurve curve = parse_gradient_curve(
+        "0.75,1.4|bad|0.25,-1|0.5,0.5,0.2,");
+    REQUIRE(curve.points.size() == 3);
+    CHECK(curve.points[0].x == Approx(.25));
+    CHECK(curve.points[0].y == Approx(kGradientMinRatio));
+    CHECK(curve.points[1].x == Approx(.5));
+    CHECK(std::isfinite(curve.points[1].m_in));
+    CHECK(std::isnan(curve.points[1].m_out));
+    CHECK(curve.points[2].y == Approx(kGradientMaxRatio));
+    CHECK(sample_gradient_curve(curve, -1.) == Approx(kGradientMinRatio));
+    CHECK(sample_gradient_curve(curve, 2.) == Approx(kGradientMaxRatio));
+
+    for (double t : {0., .25, .5, .75, 1.}) {
+        const double ratio = sample_gradient_curve(curve, t);
+        CHECK(std::isfinite(ratio));
+        CHECK(ratio >= kGradientMinRatio);
+        CHECK(ratio <= kGradientMaxRatio);
+    }
+
+    const std::string serialized = serialize_gradient_curve(curve);
+    CHECK_FALSE(serialized.empty());
+    const GradientCurve round_trip = parse_gradient_curve(serialized);
+    REQUIRE(round_trip.points.size() == curve.points.size());
+    for (size_t i = 0; i < curve.points.size(); ++i) {
+        CHECK(round_trip.points[i].x == Approx(curve.points[i].x));
+        CHECK(round_trip.points[i].y == Approx(curve.points[i].y));
+    }
+    CHECK(sample_gradient_curve(GradientCurve{}, .4) == Approx(.5));
+}
+
+TEST_CASE("Current flush calculator bounds generated predictions and honors material data",
+          "[FlushVolume][Material][Predictions][Current]")
+{
+    enable_test_resources();
+
+    FlushVolCalculator calculator(120, 700, 7);
+    std::array<std::array<unsigned char, 3>, 7> colors = {{
+        {{0, 0, 0}}, {{255, 255, 255}}, {{255, 0, 0}},
+        {{0, 255, 0}}, {{0, 0, 255}}, {{128, 128, 128}},
+        {{30, 180, 220}}
+    }};
+
+    for (const auto &from : colors) {
+        for (const auto &to : colors) {
+            const int first = calculator.calc_flush_vol(
+                "unknown-a", "unknown-b", 255,
+                from[0], from[1], from[2], 255, to[0], to[1], to[2]);
+            const int repeated = calculator.calc_flush_vol(
+                "unknown-a", "unknown-b", 255,
+                from[0], from[1], from[2], 255, to[0], to[1], to[2]);
+            CHECK(first == repeated);
+            CHECK(first >= 120);
+            CHECK(first <= 700);
+        }
+    }
+
+    const int transparent = calculator.calc_flush_vol(
+        "x", "y", 0, 1, 2, 3, 255, 10, 20, 30);
+    const int white = calculator.calc_flush_vol(
+        "x", "y", 255, 255, 255, 255, 255, 10, 20, 30);
+    CHECK(transparent == white);
+
+    const int changing =
+        calculator.calc_flush_vol("x", "y", 255, 0, 0, 0,
+                                  255, 255, 255, 255);
+    const int unchanged =
+        calculator.calc_flush_vol("x", "y", 255, 0, 0, 0,
+                                  255, 0, 0, 0);
+    CHECK(changing > unchanged);
+
+    const int measured = calculator.calc_flush_vol(
+        "GFA00", "GFG00", 255, 0, 0, 0, 255, 0, 0, 0);
+    CHECK(measured >= 650);
+    CHECK(measured <= 700);
+}
+
+TEST_CASE("Current flush RGB output remains a usable volume",
+          "[FlushVolume][Predictions][Outputs][Current]")
+{
+    enable_test_resources();
+    FlushVolCalculator calculator(0, g_max_flush_volume, 42);
+
+    const std::vector<std::array<unsigned char, 3>> colors = {
+        {0, 0, 0}, {255, 255, 255}, {0, 30, 240},
+        {240, 220, 10}, {120, 10, 130}
+    };
+    std::vector<int> outputs;
+    for (const auto &from : colors)
+        for (const auto &to : colors)
+            outputs.push_back(calculator.calc_flush_vol_rgb(
+                from[0], from[1], from[2], to[0], to[1], to[2]));
+
+    REQUIRE(outputs.size() == colors.size() * colors.size());
+    CHECK(std::all_of(outputs.begin(), outputs.end(),
+                      [](int value) { return value >= 60; }));
+    CHECK(std::none_of(outputs.begin(), outputs.end(),
+                       [](int value) { return !std::isfinite(double(value)); }));
+    CHECK(*std::max_element(outputs.begin(), outputs.end()) <=
+          g_max_flush_volume);
+}
+
+TEST_CASE("Current multi-nozzle layering exposes mappings and invalid lookups",
+          "[MultiNozzle][Current]")
+{
+    std::vector<NozzleInfo> nozzles = {
+        nozzle(0, 0, nvtStandard), nozzle(1, 1, nvtHighFlow)
+    };
+    const auto layers = std::vector<std::vector<int>>{
+        {0, 1, -1}, {0, 0, 1}
+    };
+    const auto sequence = std::vector<std::vector<unsigned int>>{
+        {0, 1}, {0, 2}
+    };
+    const auto created = MultiNozzleUtils::LayeredNozzleGroupResult::create(
+        layers, nozzles, {0, 1, 2}, sequence);
+    REQUIRE(created.has_value());
+
+    const auto &group = *created;
+    CHECK(group.is_support_dynamic_nozzle_map());
+    CHECK(group.get_extruder_count() == 2);
+    CHECK(group.get_extruder_map(true, 0) == std::vector<int>({0, 1, -1}));
+    CHECK(group.get_extruder_map(false, 0) == std::vector<int>({1, 2, 0}));
+    CHECK(group.get_nozzle_map(1) == std::vector<int>({0, 0, 1}));
+    CHECK(group.get_volume_map(1) ==
+          std::vector<int>({nvtStandard, nvtStandard, nvtHighFlow}));
+    CHECK(group.are_filaments_same_extruder(0, 1, 1));
+    CHECK_FALSE(group.are_filaments_same_extruder(0, 2, 1));
+    CHECK(group.get_nozzle_id(2, 1) == 1);
+    CHECK(group.get_extruder_id(99, 1) == -1);
+    CHECK_FALSE(group.get_nozzle_for_filament(-1, 0).has_value());
+    CHECK(group.get_nozzles_for_filament(0).size() == 1);
+    CHECK(group.get_nozzles_for_filament(99).empty());
+
+    CHECK_FALSE(MultiNozzleUtils::LayeredNozzleGroupResult::create(
+        std::vector<int>{}, nozzles, {}).has_value());
+    CHECK_FALSE(MultiNozzleUtils::LayeredNozzleGroupResult::create(
+        std::vector<int>{0}, std::vector<NozzleInfo>{}, {}).has_value());
+}
+
+TEST_CASE("Current multi-nozzle recorder predicts only real purge transitions",
+          "[MultiNozzle][FlushVolume][Outputs][Current]")
+{
+    const std::vector<NozzleInfo> nozzles = {
+        nozzle(0, 0), nozzle(1, 1)
+    };
+    const auto result = MultiNozzleUtils::LayeredNozzleGroupResult::create(
+        std::vector<int>{0, 0, 1}, nozzles, {0, 1, 2});
+    REQUIRE(result.has_value());
+
+    std::vector<std::vector<std::vector<float>>> matrix(
+        2, std::vector<std::vector<float>>(3, std::vector<float>(3, 0.f)));
+    matrix[0][0][1] = 120.f;
+    matrix[0][1][0] = 240.f;
+    matrix[1][0][2] = 999.f;
+
+    const int weight =
+        result->estimate_seq_flush_weight(matrix, {0, 1, 2, 0, 2, 1, 99});
+    CHECK(weight == 6);
+    CHECK(result->estimate_seq_flush_weight(matrix, {0, 2, 2}) == 0);
+    CHECK(result->estimate_seq_flush_weight({}, {0, 1, 0}) == 0);
+
+    MultiNozzleUtils::NozzleStatusRecorder recorder;
+    CHECK(recorder.is_nozzle_empty(0));
+    recorder.set_nozzle_status(0, 2, 1);
+    CHECK_FALSE(recorder.is_nozzle_empty(0));
+    CHECK(recorder.get_filament_in_nozzle(0) == 2);
+    CHECK(recorder.get_nozzle_in_extruder(1) == 0);
+    recorder.clear_nozzle_status(0);
+    CHECK(recorder.is_nozzle_empty(0));
+}

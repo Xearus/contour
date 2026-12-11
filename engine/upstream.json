@@ -56,6 +56,8 @@
   ],
   "recovered_test_sources": [
     "tests/libslic3r/test_polygon.cpp",
+    "tests/libslic3r/test_geometry.cpp",
+    "tests/libslic3r/test_marchingsquares.cpp (except three 4x4 topology cases and fixture-heavy reconstruction)",
     "tests/libslic3r/test_clipper_offset.cpp",
     "tests/libslic3r/test_indexed_triangle_set.cpp",
     "tests/libslic3r/test_mutable_polygon.cpp",
@@ -99,6 +101,11 @@
       "source": "tests/libslic3r/test_geometry.cpp",
       "classification": "obsolete-threshold-scenario-removed",
       "status": "The removed scenario used 120-degree/240-degree thresholds that conflict with the current turn-sharpness API. Prusa removed the scenario; the Contour current-API contract covers default and boundary behavior."
+    },
+    {
+      "source": "tests/libslic3r/test_marchingsquares.cpp",
+      "classification": "behavior-mismatch-unresolved",
+      "status": "The current raster-to-polygons implementation returns no polygons for the original 4x4 one-ring and two-ring cases. Fully covered, 4x4 hole, proportional and circle cases remain recovered."
     },
     {
       "source": "tests/fff_print/test_printgcode.cpp and test_printobject.cpp",

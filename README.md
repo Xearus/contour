@@ -379,6 +379,15 @@ nine stale cases are excluded for removed options, fixed-count geometry
 expectations, invalid flow settings, or pre-assertion crashes. Zero-hit files
 fall from 233 to 232.
 
+The measurement/calibration/fill wave reaches **47.42% lines**, **57.64%**
+functions, and **25.77% branches** (72,066/151,969 core lines), adding 2,299
+executed core lines. It covers extracted planes, edges, corners, circles,
+distance and assembly operations; pressure-advance speed and pattern
+generation across material/nozzle/layer modes; and adaptive, radial-zigzag,
+and conformal infill on solid and holed geometry. It also recovers the
+current-compatible geometry and marching-squares suites, documenting the
+remaining three raster topology expectations as unresolved behavior.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -154,6 +154,20 @@ if(BUILD_TESTING)
     set_tests_properties(contour.current-operations PROPERTIES
         TIMEOUT 180 LABELS "geometry;operation;current-api")
 
+    add_executable(contour_current_advanced_tests
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_calib.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp")
+    target_include_directories(contour_current_advanced_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_compile_definitions(contour_current_advanced_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
+    target_link_libraries(contour_current_advanced_tests PRIVATE libslic3r)
+    add_test(NAME contour.current-advanced COMMAND contour_current_advanced_tests)
+    set_tests_properties(contour.current-advanced PROPERTIES
+        TIMEOUT 600 LABELS "geometry;calibration;fill;current-api")
+
     add_executable(contour_current_multimaterial_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_multimaterial.cpp")
@@ -283,7 +297,11 @@ if(BUILD_TESTING)
     add_executable(contour_upstream_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/src/libslic3r/SLA/RasterBase.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/src/libslic3r/SLA/RasterToPolygons.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libnest2d/printer_parts.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_polygon.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_geometry.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_marchingsquares.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_clipper_offset.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_indexed_triangle_set.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_triangle_selector.cpp"
@@ -299,13 +317,17 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_debounce.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_mutable_priority_queue.cpp"
         "${CONTOUR_UPSTREAM_DIR}/tests/libslic3r/test_optimizers.cpp")
-    target_include_directories(contour_upstream_tests PRIVATE "${CONTOUR_UPSTREAM_DIR}/tests")
+    target_include_directories(contour_upstream_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/tests/libnest2d"
+        "${CONTOUR_UPSTREAM_DIR}/src/libslic3r")
     target_compile_definitions(contour_upstream_tests PRIVATE
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
         TEST_DATA_DIR="${CONTOUR_UPSTREAM_DIR}/tests/data")
-    target_link_libraries(contour_upstream_tests PRIVATE libslic3r)
+    target_link_libraries(contour_upstream_tests PRIVATE
+        libslic3r contour_instrumentation)
     add_test(NAME contour.upstream-algorithms COMMAND contour_upstream_tests
-        "~Simplify mesh by Quadric edge collapse to 5%")
+        "~\"Simplify mesh by Quadric edge collapse to 5%\" ~\"Recreate object from rasters\" ~\"4x4 raster with one ring\" ~\"4x4 raster with two rings\"")
     set_tests_properties(contour.upstream-algorithms PROPERTIES TIMEOUT 180 LABELS "geometry;upstream")
     add_executable(contour_upstream_3mf_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"

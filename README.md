@@ -402,6 +402,12 @@ and seven support-on-wipe-tower material/tool cases. The wipe-tower
 determinism contract now serializes process-global print fixtures before
 comparison, eliminating an ARM-only overlap failure.
 
+The assembly/extrusion-simulation wave reaches **49.00% lines**, **59.47%**
+functions, and **26.81% branches** (74,478/151,993 core lines), adding 1,348
+executed core lines. Eleven deterministic cases cover assembly step/tree
+serialization, model rebinding, invalid and multi-object inputs, extrusion
+paths and accumulators, coordinate shifts, reset, and every simulation mode.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

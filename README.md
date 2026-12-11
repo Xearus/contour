@@ -18,6 +18,10 @@ normalize CRLF input so validation is consistent across operating systems.
 The experimental build also separates network-backed desktop logging from the
 slicing library; it supports local, unencrypted file logging only.
 
+The future non-planar integration strategy, including attribution and an
+upstream-trackable approach to PancakeSlicer, is documented in
+[`docs/pancakeslicer-integration.md`](docs/pancakeslicer-integration.md).
+
 ## Building the characterization baseline
 
 Requires CMake 3.21+, Ninja, and a C++17 compiler:

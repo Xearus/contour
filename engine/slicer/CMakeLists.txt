@@ -173,6 +173,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_assembly.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_buildvolume.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_calib.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_color.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_cut_utils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_extrusion_simulator.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
@@ -181,9 +182,11 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_mesh_formats.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_model.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_orient.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_perimeter.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")
     target_include_directories(contour_current_advanced_tests PRIVATE

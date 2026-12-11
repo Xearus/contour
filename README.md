@@ -432,6 +432,12 @@ lines. Twelve cases cover classic and Arachne perimeter tool paths, direct
 rectilinear/concentric factory variants on solid and holed islands, and
 PrintApply model/configuration lifecycle and invalidation.
 
+The orientation/color/SVG wave reaches **52.06% lines**, **62.97% functions**,
+and **28.48% branches** (79,118/151,976 core lines), adding 1,022 executed
+core lines. Fifteen cases cover model/mesh orientation, perimeter-region line
+and extrusion segmentation, RGB/RGBA and recipe behavior, SVG drawing/static
+serialization, NanoSVG parsing, bounds and polygon conversion.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

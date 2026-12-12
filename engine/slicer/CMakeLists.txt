@@ -177,6 +177,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_color.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_cut_utils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_extrusion_simulator.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_edgegrid.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_rectilinear.cpp"

@@ -444,6 +444,11 @@ core lines. Eight cases cover circle fitting, arc clipping/splitting, helper
 geometry, placeholder configuration and overrides, timestamps, expressions,
 and deterministic syntax errors.
 
+The EdgeGrid wave reaches **52.49% lines**, **63.37% functions**, and
+**28.72% branches** (79,781/151,979 core lines), adding 328 executed core
+lines. Four cases cover contour cell construction, signed-distance fallback,
+open/closed segmentation, intersections, and simplified contour output.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -841,6 +841,99 @@ TEST_CASE("Bambu 3MF standard components preserve instance transforms",
     require_size(min, 25.0, 17.0, 0.0);
 }
 
+TEST_CASE("Bambu 3MF load strategies isolate model config and auxiliary data",
+          "[Format][3MF][LoadStrategy][Deep]")
+{
+    Model source = single_box_model(4.0, 6.0, 8.0);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    config.set("wall_loops", 7);
+    const TempFile output = temp_3mf("load-strategy");
+    REQUIRE(store_3mf(output.path, source, config,
+                      SaveStrategy::Zip64 | SaveStrategy::Silence));
+
+    for (const LoadStrategy strategy : {
+             LoadStrategy::LoadModel,
+             LoadStrategy::LoadConfig,
+             LoadStrategy::LoadAuxiliary,
+             LoadStrategy::Restore}) {
+        Loaded3mf loaded;
+        loaded.config = DynamicPrintConfig::full_print_config();
+        loaded.config.set("wall_loops", 19);
+        ConfigSubstitutionContext substitutions(
+            ForwardCompatibilitySubstitutionRule::EnableSilent);
+        REQUIRE(load_bbs_3mf(
+            output.path.string().c_str(), &loaded.config, &substitutions,
+            &loaded.model, &loaded.plates, &loaded.presets,
+            &loaded.is_bambu, &loaded.version, nullptr, strategy));
+        if (static_cast<int>(strategy) & static_cast<int>(LoadStrategy::LoadModel))
+            REQUIRE_FALSE(loaded.model.objects.empty());
+        else
+            REQUIRE(loaded.model.objects.empty());
+        CHECK(loaded.config.option("wall_loops") != nullptr);
+        CHECK(loaded.config.opt_int("wall_loops") > 0);
+    }
+}
+
+TEST_CASE("Bambu 3MF export reports stages and stops on cancellation",
+          "[Format][3MF][Progress][Deep]")
+{
+    Model source = single_box_model(3.0, 4.0, 5.0);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    std::vector<int> stages;
+    int calls = 0;
+
+    const TempFile completed = temp_3mf("progress-complete");
+    StoreParams complete_params;
+    const std::string complete_path = completed.path.string();
+    complete_params.path = complete_path.c_str();
+    complete_params.model = &source;
+    complete_params.config = &config;
+    complete_params.strategy =
+        SaveStrategy::Zip64 | SaveStrategy::Silence;
+    complete_params.proFn =
+        [&stages, &calls](int stage, int, int, bool &) {
+            ++calls;
+            stages.push_back(stage);
+        };
+    REQUIRE(store_bbs_3mf(complete_params));
+    REQUIRE(calls > 0);
+    REQUIRE(std::find(stages.begin(), stages.end(), EXPORT_STAGE_OPEN_3MF) !=
+            stages.end());
+    REQUIRE(std::find(stages.begin(), stages.end(), EXPORT_STAGE_FINISH) !=
+            stages.end());
+
+    const TempFile cancelled = temp_3mf("progress-cancelled");
+    StoreParams cancelled_params = complete_params;
+    const std::string cancelled_path = cancelled.path.string();
+    cancelled_params.path = cancelled_path.c_str();
+    cancelled_params.proFn =
+        [](int stage, int, int, bool &cancel) {
+            cancel = stage >= EXPORT_STAGE_ADD_MODELS;
+        };
+    CHECK_FALSE(store_bbs_3mf(cancelled_params));
+}
+
+TEST_CASE("Bambu 3MF rejects invalid destinations and missing thumbnails",
+          "[Format][3MF][Invalid][Deep]")
+{
+    Model source = single_box_model(2.0, 3.0, 4.0);
+    DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
+    StoreParams params;
+    const boost::filesystem::path invalid =
+        boost::filesystem::temp_directory_path() /
+        boost::filesystem::unique_path("contour-missing-parent-%%%%") /
+        "project.3mf";
+    const std::string invalid_path = invalid.string();
+    params.path = invalid_path.c_str();
+    params.model = &source;
+    params.config = &config;
+    params.strategy = SaveStrategy::Zip64 | SaveStrategy::Silence;
+    CHECK_FALSE(store_bbs_3mf(params));
+
+    const TempFile missing = temp_3mf("missing-thumbnail");
+    CHECK(bbs_3mf_get_thumbnail(missing.path.string().c_str()).empty());
+}
+
 TEST_CASE("Bambu 3MF loader rejects structurally invalid model entries",
           "[Format][3MF][Current]")
 {

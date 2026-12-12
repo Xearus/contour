@@ -146,7 +146,8 @@ if(BUILD_TESTING)
 
     add_executable(contour_current_print_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
-        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print.cpp")
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_tool_order_deep.cpp")
     target_include_directories(contour_current_print_tests PRIVATE
         "${CONTOUR_UPSTREAM_DIR}/tests")
     target_compile_definitions(contour_current_print_tests PRIVATE

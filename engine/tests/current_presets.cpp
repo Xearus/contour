@@ -1515,3 +1515,288 @@ TEST_CASE("Filament-only vendor loading omits process and machine profiles",
     REQUIRE(filament->is_user());
     REQUIRE(filament->filament_id.empty());
 }
+
+TEST_CASE("Clone duplicate presets honor custom directories and keep the active source",
+          "[Preset][Current][Deep]")
+{
+    const boost::filesystem::path root("contour-current-presets-deep-clone");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+
+    PresetCollection presets = make_print_collection();
+    presets.update_user_presets_directory(root.string(), "process");
+    Preset &source =
+        presets.load_preset("", "Clone Source", print_config(presets, 5), true);
+    source.is_system = true;
+
+    std::vector<std::string> failures;
+    REQUIRE(presets.clone_presets(
+        {&source}, failures,
+        [](Preset &preset, Preset::Type &) {
+            preset.name = "Clone Result";
+        }));
+    REQUIRE(failures.empty());
+    REQUIRE(presets.get_selected_preset_name() == "Clone Source");
+
+    const Preset *duplicate =
+        presets.find_preset("Clone Result", false, true);
+    REQUIRE(duplicate != nullptr);
+    REQUIRE(duplicate->is_user());
+    REQUIRE_FALSE(duplicate->is_project_embedded);
+    REQUIRE(duplicate->inherits().empty());
+    REQUIRE(duplicate->config.opt_int("wall_loops") == 5);
+    const boost::filesystem::path duplicate_file =
+        presets.path_for_preset(*duplicate);
+    REQUIRE(duplicate_file ==
+            boost::filesystem::absolute(root / "process" / "base" /
+                                        "Clone Result.json"));
+    REQUIRE(boost::filesystem::is_regular_file(duplicate_file));
+
+    REQUIRE_FALSE(presets.clone_presets(
+        {&source}, failures,
+        [](Preset &preset, Preset::Type &) {
+            preset.name = "Clone Result";
+        }));
+    REQUIRE(failures == std::vector<std::string>{"Clone Result"});
+}
+
+TEST_CASE("Renaming deleting and inheriting user presets preserves selection and files",
+          "[Preset][Current][Deep]")
+{
+    const boost::filesystem::path root("contour-current-presets-deep-delete");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root);
+
+    PresetCollection presets = make_print_collection();
+    presets.update_user_presets_directory(root.string(), "process");
+    presets.get_edited_preset().config.set("wall_loops", 3);
+    presets.get_edited_preset().version = *Semver::parse("1.0.0");
+    presets.save_current_preset("Root", true);
+    const boost::filesystem::path root_file(
+        presets.path_for_preset(presets.get_selected_preset()));
+    REQUIRE(root_file.filename() == "Root.json");
+    REQUIRE(root_file.parent_path().filename() == "base");
+
+    presets.get_edited_preset().config.set("wall_loops", 7);
+    presets.save_current_preset("Child");
+    const boost::filesystem::path child_file(
+        presets.path_for_preset(presets.get_selected_preset()));
+    REQUIRE(presets.get_selected_preset().inherits() == "Root");
+    REQUIRE(child_file.parent_path().filename() == "process");
+    REQUIRE(boost::filesystem::is_regular_file(child_file));
+
+    REQUIRE(presets.select_preset_by_name("Root", true));
+    REQUIRE_FALSE(presets.delete_current_preset());
+    REQUIRE(presets.get_selected_preset_name() == "Root");
+    REQUIRE(boost::filesystem::is_regular_file(root_file));
+
+    REQUIRE(presets.select_preset_by_name("Child", true));
+    REQUIRE(presets.delete_current_preset());
+    REQUIRE(presets.get_selected_preset_name() == "Root");
+    REQUIRE_FALSE(boost::filesystem::exists(child_file));
+
+    presets.get_edited_preset().config.set("wall_loops", 11);
+    presets.save_current_preset("Renamed");
+    const boost::filesystem::path renamed_file(
+        presets.path_for_preset(presets.get_selected_preset()));
+    REQUIRE(presets.select_preset_by_name("Root", true));
+    REQUIRE(presets.delete_preset("Renamed"));
+    REQUIRE(presets.get_selected_preset_name() == "Root");
+    REQUIRE(boost::filesystem::is_regular_file(root_file));
+    REQUIRE_FALSE(boost::filesystem::exists(renamed_file));
+    REQUIRE(presets.delete_current_preset());
+    REQUIRE(presets.get_selected_preset_name() == "Default Setting");
+    REQUIRE_FALSE(boost::filesystem::exists(root_file));
+    REQUIRE_FALSE(presets.delete_current_preset());
+}
+
+TEST_CASE("Active preset access dirty state and default suppression remain coherent",
+          "[Preset][Current][Deep]")
+{
+    PresetCollection presets = make_print_collection();
+    Preset &alpha =
+        presets.load_preset("", "Alpha", print_config(presets, 2), true);
+    presets.load_preset("", "Beta", print_config(presets, 4), false);
+
+    const size_t alpha_idx = presets.get_selected_idx();
+    presets.get_edited_preset().config.set("wall_loops", 9);
+    REQUIRE(presets.preset(alpha_idx).config.opt_int("wall_loops") == 9);
+    REQUIRE(presets.preset(alpha_idx, true).config.opt_int("wall_loops") == 2);
+    REQUIRE(alpha.config.opt_int("wall_loops") == 2);
+    REQUIRE(presets.update_dirty());
+    REQUIRE(presets.get_selected_preset().is_dirty);
+    REQUIRE(presets.get_edited_preset().is_dirty);
+    REQUIRE_FALSE(presets.update_dirty());
+    REQUIRE(presets.current_is_dirty());
+
+    presets.select_preset_by_name("Alpha", true);
+    REQUIRE_FALSE(presets.current_is_dirty());
+    REQUIRE_FALSE(presets.saved_is_dirty());
+    presets.get_edited_preset().config.set("wall_loops", 6);
+    REQUIRE(presets.current_is_dirty());
+    REQUIRE(presets.saved_is_dirty());
+    presets.update_saved_preset_from_current_preset();
+    REQUIRE_FALSE(presets.saved_is_dirty());
+
+    presets.set_default_suppressed(true);
+    REQUIRE(presets.is_default_suppressed());
+    REQUIRE_FALSE(presets.default_preset().is_visible);
+    REQUIRE(presets.num_visible() == 2);
+    REQUIRE(presets.select_preset_by_name("Missing", true));
+    REQUIRE(presets.get_selected_preset_name() == "Alpha");
+
+    presets.set_default_suppressed(false);
+    REQUIRE(presets.default_preset().is_visible);
+    REQUIRE(presets.select_preset_by_name("Missing", false));
+    REQUIRE(presets.get_selected_preset_name() == "Default Setting");
+}
+
+TEST_CASE("Compatibility APIs handle print lists conditions and printer aliases",
+          "[Preset][Current][Deep]")
+{
+    Preset print(Preset::TYPE_PRINT, "Print");
+    print.config.apply(FullPrintConfig::defaults());
+    print.config.set("layer_height", 0.2);
+
+    Preset filament(Preset::TYPE_FILAMENT, "Filament");
+    filament.config.option<ConfigOptionStrings>("compatible_prints", true)
+        ->values = {"Print"};
+    filament.config.option<ConfigOptionStrings>("compatible_printers", true)
+        ->values = {"Printer A", "Printer B"};
+
+    Preset other_print(Preset::TYPE_PRINT, "Other Print");
+    other_print.config.apply(FullPrintConfig::defaults());
+    REQUIRE(is_compatible_with_print(PresetWithVendorProfile(filament, nullptr),
+                                     PresetWithVendorProfile(print, nullptr),
+                                     PresetWithVendorProfile(
+                                         Preset(Preset::TYPE_PRINTER, "Printer A"),
+                                         nullptr)));
+    REQUIRE_FALSE(is_compatible_with_print(
+        PresetWithVendorProfile(filament, nullptr),
+        PresetWithVendorProfile(other_print, nullptr),
+        PresetWithVendorProfile(
+            Preset(Preset::TYPE_PRINTER, "Printer A"), nullptr)));
+    REQUIRE(is_compatible_with_printer_names(
+        PresetWithVendorProfile(filament, nullptr),
+        {"Unrelated", "Printer B"}));
+    REQUIRE_FALSE(is_compatible_with_printer_names(
+        PresetWithVendorProfile(filament, nullptr), {"Unrelated"}));
+
+    filament.config.option<ConfigOptionStrings>("compatible_prints", true)
+        ->values.clear();
+    filament.compatible_prints_condition() = "not valid {";
+    REQUIRE(is_compatible_with_print(PresetWithVendorProfile(filament, nullptr),
+                                     PresetWithVendorProfile(other_print,
+                                                             nullptr),
+                                     PresetWithVendorProfile(
+                                         Preset(Preset::TYPE_PRINTER, "Printer A"),
+                                         nullptr)));
+}
+
+TEST_CASE("External project loads de-duplicate and preserve modified active values",
+          "[Preset][Current][Deep]")
+{
+    PresetCollection presets = make_print_collection();
+    DynamicPrintConfig source_config = print_config(presets, 3);
+    Preset &source =
+        presets.load_preset("", "System Source", std::move(source_config), true);
+    source.is_system = true;
+
+    DynamicPrintConfig changed = source.config;
+    changed.set("wall_loops", 9);
+    auto existing = presets.load_external_preset(
+        "model.3mf", "model.3mf", "System Source", changed, {},
+        PresetCollection::LoadAndSelect::Always,
+        *Semver::parse("1.2.3"));
+    REQUIRE(existing.first != nullptr);
+    REQUIRE_FALSE(existing.second == false);
+    REQUIRE(existing.first->name == "System Source");
+    REQUIRE(presets.get_edited_preset().config.opt_int("wall_loops") == 9);
+    REQUIRE(presets.current_is_dirty());
+
+    DynamicPrintConfig embedded = source.config;
+    embedded.set("wall_loops", 12);
+    auto loaded = presets.load_external_preset(
+        "model.3mf", "model.3mf", "Embedded Print", embedded, {},
+        PresetCollection::LoadAndSelect::Always,
+        *Semver::parse("1.2.3"));
+    REQUIRE(loaded.first != nullptr);
+    REQUIRE(loaded.first->name == "Embedded Print(model.3mf)");
+    REQUIRE(loaded.first->is_external);
+    REQUIRE(loaded.first->is_project_embedded);
+    REQUIRE_FALSE(loaded.first->is_user());
+    REQUIRE(presets.get_selected_preset_name() == loaded.first->name);
+
+    const size_t loaded_count = presets.size();
+    auto repeated = presets.load_external_preset(
+        "model.3mf", "model.3mf", "Embedded Print", embedded, {},
+        PresetCollection::LoadAndSelect::Always,
+        *Semver::parse("1.2.3"));
+    REQUIRE(repeated.first == loaded.first);
+    REQUIRE_FALSE(repeated.second);
+    REQUIRE(presets.size() == loaded_count);
+}
+
+TEST_CASE("Current config export serializes active edits and invalid JSON safely",
+          "[PresetBundle][Current][Deep]")
+{
+    const boost::filesystem::path root("contour-current-presets-deep-export");
+    boost::filesystem::remove_all(root);
+    const RemoveTree cleanup(root);
+    boost::filesystem::create_directories(root / "out");
+    boost::filesystem::create_directories(root / "presets");
+
+    PresetBundle bundle;
+    bundle.prints.update_user_presets_directory(
+        (root / "presets").string(), "process");
+    bundle.prints.get_edited_preset().version = *Semver::parse("1.0.0");
+    bundle.prints.get_edited_preset().config.set("wall_loops", 5);
+    bundle.prints.save_current_preset("Exported");
+    bundle.prints.get_edited_preset().config.set("wall_loops", 13);
+
+    int confirmations = 0;
+    const std::vector<std::string> exported = bundle.export_current_configs(
+        (root / "out").string(),
+        [&confirmations](const std::string &) {
+            ++confirmations;
+            return 1;
+        },
+        true, false);
+    REQUIRE(exported ==
+            std::vector<std::string>{(root / "out" / "Exported.json").string()});
+    const nlohmann::json profile = read_profile_json(root / "out" /
+                                                     "Exported.json");
+    REQUIRE(profile.at("name") == "Exported");
+    REQUIRE(profile.at("wall_loops") == std::string("13"));
+    REQUIRE(confirmations == 0);
+
+    REQUIRE(bundle.export_current_configs(
+                (root / "out").string(),
+                [&confirmations](const std::string &) {
+                    ++confirmations;
+                    return 0;
+                },
+                true, false)
+                .empty());
+    REQUIRE(confirmations == 1);
+
+    write_text(root / "malformed.json", "{\"version\":");
+    REQUIRE_FALSE(get_version_from_json(
+        (root / "malformed.json").string()).valid());
+    std::vector<std::string> keys{"version", "name"};
+    std::map<std::string, std::string> values;
+    REQUIRE(get_values_from_json((root / "malformed.json").string(), keys,
+                                 values) == 0);
+    REQUIRE(values.empty());
+
+    write_text(root / "metadata.json",
+               "{\"version\":\"not-a-version\",\"name\":\"Metadata\"}");
+    REQUIRE_FALSE(get_version_from_json(
+        (root / "metadata.json").string()).valid());
+    REQUIRE(get_values_from_json((root / "metadata.json").string(), keys,
+                                 values) == 2);
+    REQUIRE(values.at("version") == "not-a-version");
+    REQUIRE(values.at("name") == "Metadata");
+}

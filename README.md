@@ -449,6 +449,12 @@ The EdgeGrid wave reaches **52.49% lines**, **63.37% functions**, and
 lines. Four cases cover contour cell construction, signed-distance fallback,
 open/closed segmentation, intersections, and simplified contour output.
 
+The preset/3MF/tool-order wave reaches **52.80% lines**, **63.58% functions**,
+and **28.91% branches** (80,243/151,984 core lines), adding 462 executed core
+lines. Thirteen cases deepen preset clone/rename/delete/default/compatibility,
+3MF load strategy/progress/cancellation/error paths, and tool ordering, sparse
+layer, invalid mapping, and wipe compaction behavior.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

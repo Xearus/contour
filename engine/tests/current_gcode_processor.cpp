@@ -529,6 +529,41 @@ TEST_CASE("Processor records color pause and custom marker moves",
     require_finite(result);
 }
 
+TEST_CASE("Processor keeps custom marker move and item indices aligned",
+          "[GCodeProcessor][CustomGCode][Indices][Current]")
+{
+    ProcessorHarness harness;
+    const auto &result = harness.process(
+        "M83\n"
+        "G1 X1 Z0.2 E1 F600\n"
+        "; COLOR_CHANGE,T0,#123456\n"
+        "; CUSTOM_GCODE\n"
+        "G1 X2 Z0.4 E1 F600\n"
+        "; PAUSE_PRINTING\n"
+        "G1 X3 Z0.6 E1 F600\n");
+
+    REQUIRE(result.moves.size() == 7);
+    REQUIRE(result.custom_gcode_per_print_z.size() == 3);
+
+    CHECK(result.moves[2].type == EMoveType::Color_change);
+    CHECK(result.moves[2].position.z() == Approx(0.2f));
+    CHECK(result.custom_gcode_per_print_z[0].type == CustomGCode::ColorChange);
+    CHECK(result.custom_gcode_per_print_z[0].print_z == Approx(0.2));
+
+    CHECK(result.moves[3].type == EMoveType::Custom_GCode);
+    CHECK(result.moves[3].position.z() == Approx(0.2f));
+    CHECK(result.custom_gcode_per_print_z[1].type == CustomGCode::Custom);
+    CHECK(result.custom_gcode_per_print_z[1].print_z == Approx(0.2));
+
+    CHECK(result.moves[5].type == EMoveType::Pause_Print);
+    CHECK(result.moves[5].position.z() == Approx(0.4f));
+    CHECK(result.custom_gcode_per_print_z[2].type == CustomGCode::PausePrint);
+    CHECK(result.custom_gcode_per_print_z[2].print_z == Approx(0.4));
+    CHECK(result.moves.back().type == EMoveType::Extrude);
+    CHECK(result.moves.back().position.z() == Approx(0.6f));
+    require_finite(result);
+}
+
 TEST_CASE("Processor dwell and pause commands contribute deterministic time",
           "[GCodeProcessor][Current]")
 {

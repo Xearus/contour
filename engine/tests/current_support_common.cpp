@@ -126,6 +126,77 @@ TEST_CASE("Support layer search helpers cover binary linear and edge lookups",
     CHECK(idx_lower_or_equal(empty.begin(), empty.end(), -2, at_most(8)) == -1);
 }
 
+TEST_CASE("Support generator storage keeps independently owned layer state",
+          "[SupportCommon][SupportState][Current]")
+{
+    SupportGeneratorLayerStorage storage;
+    SupportGeneratorLayer &base =
+        storage.allocate_unguarded(sltBase);
+    SupportGeneratorLayer &top =
+        storage.allocate(sltTopContact);
+    SupportGeneratorLayer &bottom =
+        storage.allocate(sltBottomInterface);
+
+    CHECK(base.layer_type == sltBase);
+    CHECK(top.layer_type == sltTopContact);
+    CHECK(bottom.layer_type == sltBottomInterface);
+    CHECK(&base != &top);
+    CHECK(&top != &bottom);
+    CHECK(base.polygons.empty());
+    CHECK(base.print_z == 0.);
+
+    base.print_z = 0.6;
+    base.height = 0.2;
+    top.print_z = 0.8;
+    CHECK(base.bottom_print_z() == Approx(0.4));
+    CHECK(top.layer_type == sltTopContact);
+
+    std::vector<SupportGeneratorLayer*> retained;
+    for (size_t i = 0; i < 64; ++i)
+        retained.push_back(&storage.allocate(sltIntermediate));
+    CHECK(retained.front()->layer_type == sltIntermediate);
+    CHECK(base.print_z == Approx(0.6));
+    CHECK(top.print_z == Approx(0.8));
+}
+
+TEST_CASE("Support generator layer merge preserves contact and enforcer geometry",
+          "[SupportCommon][SupportGeometry][Current]")
+{
+    SupportGeneratorLayer left;
+    left.print_z = 0.4;
+    left.height = 0.2;
+    left.polygons = { rectangle(0., 0., 1., 1.).contour };
+    left.contact_polygons = std::make_unique<Polygons>(
+        Polygons{rectangle(2., 0., 3., 1.).contour});
+    left.enforcer_polygons = std::make_unique<Polygons>(
+        Polygons{rectangle(4., 0., 5., 1.).contour});
+
+    SupportGeneratorLayer right;
+    right.polygons = { rectangle(6., 0., 7., 1.).contour };
+    right.overhang_polygons = std::make_unique<Polygons>(
+        Polygons{rectangle(8., 0., 9., 1.).contour});
+    right.enforcer_polygons = std::make_unique<Polygons>(
+        Polygons{rectangle(10., 0., 11., 1.).contour});
+
+    left.merge(std::move(right));
+
+    CHECK(polygon_area(left.polygons) ==
+          Approx(scale_(1.) * scale_(1.) * 2.));
+    REQUIRE(left.contact_polygons);
+    REQUIRE(left.overhang_polygons);
+    REQUIRE(left.enforcer_polygons);
+    CHECK(polygon_area(*left.contact_polygons) ==
+          Approx(scale_(1.) * scale_(1.)));
+    CHECK(polygon_area(*left.overhang_polygons) ==
+          Approx(scale_(1.) * scale_(1.)));
+    CHECK(polygon_area(*left.enforcer_polygons) ==
+          Approx(scale_(1.) * scale_(1.) * 2.));
+    CHECK(right.layer_type == sltUnknown);
+    CHECK(right.print_z == 0.);
+    CHECK(right.polygons.empty());
+    CHECK_FALSE(right.enforcer_polygons);
+}
+
 TEST_CASE("Support safe geometry keeps occupied bands outside collisions",
           "[SupportCommon][Current]")
 {
@@ -159,6 +230,24 @@ TEST_CASE("Support safe geometry keeps occupied bands outside collisions",
         source, scale_(0.5), collision, scale_(-0.1), 0, 1);
     CHECK_FALSE(invalid_step.empty());
     CHECK(intersection(invalid_step, collision).empty());
+}
+
+TEST_CASE("Support zero-distance offsets retain geometry minus collisions",
+          "[SupportCommon][SupportGeometry][Current]")
+{
+    const Polygons source { rectangle(0., 0., 4., 2.).contour };
+    const Polygons collision { rectangle(1., 0., 3., 2.).contour };
+
+    const Polygons trimmed =
+        safe_offset_inc(source, 0, collision, scale_(0.25), 0, 1);
+    REQUIRE(polygon_area(trimmed) == Approx(scale_(1.) * scale_(2.) * 2.));
+    CHECK(intersection(trimmed, collision).empty());
+
+    const ExPolygons trimmed_ex = safe_offset_inc(
+        ExPolygons{rectangle(0., 0., 4., 2.)}, 0,
+        ExPolygons{rectangle(1., 0., 3., 2.)}, scale_(0.25), 0, 1);
+    CHECK(polygon_area(to_polygons(trimmed_ex)) ==
+          Approx(polygon_area(trimmed)));
 }
 
 TEST_CASE("Support plane collectors classify synthetic top and bottom regions",
@@ -318,6 +407,115 @@ TEST_CASE("Support parameters derive angles spacing planes and merge eligibility
     CHECK(material.has_contact_loops());
     CHECK(material.synchronize_layers() ==
           !object.print()->config().independent_support_layer_height.value);
+}
+
+TEST_CASE("Public support material state distinguishes disabled enforced and raft modes",
+          "[SupportMaterial][SupportState][Current]")
+{
+    DynamicPrintConfig disabled = support_config();
+    disabled.set("enable_support", false);
+    disabled.set("raft_layers", 0);
+    Print disabled_print;
+    Model disabled_model;
+    apply_cube(disabled_print, disabled_model, disabled);
+    const PrintObject &disabled_object = *disabled_print.objects().front();
+    const PrintObjectSupportMaterial disabled_material(
+        &disabled_object, disabled_object.slicing_parameters());
+    CHECK_FALSE(disabled_material.has_support());
+    CHECK_FALSE(disabled_material.build_plate_only());
+    CHECK_FALSE(disabled_material.has_raft());
+    CHECK_FALSE(disabled_material.has_contact_loops());
+
+    DynamicPrintConfig enforced = disabled;
+    enforced.set("enforce_support_layers", 2);
+    Print enforced_print;
+    Model enforced_model;
+    apply_cube(enforced_print, enforced_model, enforced);
+    const PrintObject &enforced_object = *enforced_print.objects().front();
+    const PrintObjectSupportMaterial enforced_material(
+        &enforced_object, enforced_object.slicing_parameters());
+    CHECK(enforced_material.has_support());
+    CHECK_FALSE(enforced_material.build_plate_only());
+
+    DynamicPrintConfig raft = disabled;
+    raft.set("raft_layers", 3);
+    {
+        Print print;
+        Model model;
+        apply_cube(print, model, raft);
+        const PrintObject &object = *print.objects().front();
+        const PrintObjectSupportMaterial raft_material(
+            &object, object.slicing_parameters());
+        CHECK(raft_material.has_raft());
+    }
+
+    DynamicPrintConfig enabled = support_config();
+    enabled.set("support_on_build_plate_only", true);
+    enabled.set("support_interface_loop_pattern", true);
+    enabled.set("independent_support_layer_height", true);
+    Print enabled_print;
+    Model enabled_model;
+    apply_cube(enabled_print, enabled_model, enabled);
+    const PrintObject &enabled_object = *enabled_print.objects().front();
+    const PrintObjectSupportMaterial enabled_material(
+        &enabled_object, enabled_object.slicing_parameters());
+    CHECK(enabled_material.has_support());
+    CHECK(enabled_material.build_plate_only());
+    CHECK(enabled_material.has_contact_loops());
+    CHECK_FALSE(enabled_material.synchronize_layers());
+}
+
+TEST_CASE("Support contact parameters resolve interface layers spacing and materials",
+          "[SupportMaterial][SupportState][Current]")
+{
+    Print print;
+    Model model;
+    DynamicPrintConfig config = support_config();
+    config.set_num_filaments(2);
+    config.set("support_interface_top_layers", 4);
+    config.set("support_interface_bottom_layers", 3);
+    config.set("support_interface_spacing", 0.);
+    config.set("support_base_pattern_spacing", 1.5);
+    ModelObject *source = model.add_object();
+    source->add_volume(make_cube(10., 10., 10.));
+    source->add_instance();
+    source->config.set("extruder", 1);
+    source->config.set("enable_support", true);
+    source->config.set("support_filament", 1);
+    source->config.set("support_interface_filament", 2);
+    print.apply(model, config);
+
+    const SupportParameters params(*print.objects().front());
+    CHECK(params.num_top_interface_layers == 4);
+    CHECK(params.num_bottom_interface_layers == 3);
+    CHECK(params.has_contacts());
+    CHECK(params.has_interfaces());
+    CHECK(params.has_base_interfaces());
+    CHECK(params.num_top_base_interface_layers == 1);
+    CHECK(params.num_bottom_base_interface_layers == 0);
+    CHECK(params.num_top_interface_layers_only() == 3);
+    CHECK(params.num_bottom_interface_layers_only() == 3);
+    CHECK(params.can_merge_support_regions);
+    CHECK(params.interface_spacing ==
+          Approx(params.support_material_interface_flow.spacing()));
+    CHECK(params.support_spacing ==
+          Approx(params.support_material_flow.spacing() + 1.5));
+
+    DynamicPrintConfig no_contacts = support_config();
+    no_contacts.set("support_interface_top_layers", 0);
+    no_contacts.set("support_interface_bottom_layers", 0);
+    Print no_contacts_print;
+    Model no_contacts_model;
+    apply_cube(no_contacts_print, no_contacts_model, no_contacts);
+    const SupportParameters no_contact_params(
+        *no_contacts_print.objects().front());
+    CHECK_FALSE(no_contact_params.has_contacts());
+    CHECK_FALSE(no_contact_params.has_interfaces());
+    CHECK_FALSE(no_contact_params.has_base_interfaces());
+    CHECK(no_contact_params.interface_spacing ==
+          Approx(no_contact_params.support_spacing));
+    CHECK(no_contact_params.interface_density ==
+          Approx(no_contact_params.support_density));
 }
 
 TEST_CASE("Support style and XY distance helpers expose direct classifications",

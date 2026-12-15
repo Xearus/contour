@@ -3,11 +3,23 @@
 #include "libslic3r/Layer.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/Brim.hpp"
+#include "libslic3r/BrimEarsPoint.hpp"
 
 #include <algorithm>
+#include <numeric>
 #include <utility>
 
 using namespace Slic3r;
+
+namespace Slic3r {
+
+bool compSecondMoment(Polygon poly, Vec2d &sm);
+bool compSecondMoment(const ExPolygons &expolys, double &sm_x, double &sm_y);
+Polygons tryExPolygonOffset(
+    const ExPolygons island_area, const Print &print, const Flow &flow);
+
+} // namespace Slic3r
 
 namespace {
 
@@ -135,6 +147,83 @@ void process_print(Print &print, Model &model, DynamicPrintConfig &config)
     print.set_status_silent();
     print.set_no_check_flag(true);
     print.process();
+}
+
+struct DirectBrimResult
+{
+    Polylines paths;
+    Polygons  islands;
+    size_t    collections = 0;
+};
+
+class TestBrimPrint : public Print
+{
+public:
+    using Print::make_try_cancel;
+};
+
+ExPolygon brim_rectangle(double min_x, double min_y, double max_x, double max_y)
+{
+    return ExPolygon(Polygon({
+        Point(scale_(min_x), scale_(min_y)),
+        Point(scale_(max_x), scale_(min_y)),
+        Point(scale_(max_x), scale_(max_y)),
+        Point(scale_(min_x), scale_(max_y)),
+    }));
+}
+
+DirectBrimResult direct_brim(
+    const char *brim_type, double width, double gap,
+    const ExPolygons &bottom_slices, const BrimPoints &brim_points = {})
+{
+    DynamicPrintConfig config = support_defaults();
+    config.set_deserialize_strict("brim_type", brim_type);
+    config.set("brim_width", width);
+    config.set("brim_object_gap", gap);
+    config.set("skirt_loops", 0);
+    config.set("enable_support", false);
+
+    Model model;
+    ModelObject *model_object = model.add_object();
+    ModelVolume *volume = model_object->add_volume(make_cube(10., 10., 1.));
+    model_object->add_instance();
+    model_object->brim_points = brim_points;
+
+    TestBrimPrint print;
+    apply_model(print, model, config);
+    PrintObject &object = *print.get_object(0);
+    object.clear_layers();
+    object.firstLayerObjGroupsMod().clear();
+
+    Layer *layer = object.add_layer(0, 0.2, 0.2, 0.1);
+    LayerRegion *region = layer->add_region(&object.printing_region(0));
+    region->slices.append(bottom_slices, stInternal);
+    layer->lslices = bottom_slices;
+    object.firstLayerObjGroupsMod().push_back(groupedVolumeSlices{});
+    object.firstLayerObjGroupsMod().back().volume_ids.push_back(volume->id());
+    object.firstLayerObjGroupsMod().back().slices = bottom_slices;
+
+    std::map<ObjectID, ExtrusionEntityCollection> brim_map;
+    std::map<ObjectID, ExtrusionEntityCollection> support_brim_map;
+    std::vector<std::pair<ObjectID, unsigned int>> object_print_vector{
+        { object.id(), 1 }
+    };
+    std::vector<unsigned int> print_extruders{0};
+    DirectBrimResult result;
+    make_brim(print, print.make_try_cancel(), result.islands, brim_map,
+              support_brim_map, object_print_vector, print_extruders);
+    result.collections = brim_map.size() + support_brim_map.size();
+    for (const auto &entry : brim_map)
+        entry.second.collect_polylines(result.paths);
+    for (const auto &entry : support_brim_map)
+        entry.second.collect_polylines(result.paths);
+    return result;
+}
+
+double total_path_length(const Polylines &paths)
+{
+    return std::accumulate(paths.begin(), paths.end(), 0.,
+        [](double length, const Polyline &path) { return length + path.length(); });
 }
 
 bool has_support_role(const SupportLayer &layer, ExtrusionRole role)
@@ -617,4 +706,133 @@ TEST_CASE("Current manual overhang enforcer is bounded by the selected support s
           Approx(total_support_volume(snug_object)));
     REQUIRE(has_support_role(grid_object, erSupportMaterialInterface));
     REQUIRE(has_support_role(snug_object, erSupportMaterialInterface));
+}
+
+TEST_CASE("Current brim types select outer and inner extrusion geometry",
+          "[Brim][Current]")
+{
+    ExPolygon ring = brim_rectangle(0., 0., 12., 12.);
+    Polygon hole = brim_rectangle(4., 4., 8., 8.).contour;
+    hole.make_clockwise();
+    ring.holes.push_back(std::move(hole));
+    const ExPolygons bottom{ring};
+
+    const DirectBrimResult outer =
+        direct_brim("outer_only", 2.4, 0., bottom);
+    const DirectBrimResult inner =
+        direct_brim("inner_only", 2.4, 0., bottom);
+    const DirectBrimResult both =
+        direct_brim("outer_and_inner", 2.4, 0., bottom);
+    const DirectBrimResult none =
+        direct_brim("no_brim", 2.4, 0., bottom);
+
+    REQUIRE_FALSE(outer.paths.empty());
+    REQUIRE_FALSE(inner.paths.empty());
+    REQUIRE_FALSE(both.paths.empty());
+    CHECK(total_path_length(both.paths) >
+          std::max(total_path_length(outer.paths),
+                   total_path_length(inner.paths)));
+    CHECK(none.paths.empty());
+    CHECK(none.collections == 0);
+}
+
+TEST_CASE("Current brim width gap and disconnected islands affect public output",
+          "[Brim][Geometry][Current]")
+{
+    const ExPolygons two_islands{
+        brim_rectangle(0., 0., 6., 6.),
+        brim_rectangle(14., 0., 20., 6.)
+    };
+    const DirectBrimResult narrow =
+        direct_brim("outer_only", 1.2, 0., two_islands);
+    const DirectBrimResult wide =
+        direct_brim("outer_only", 4., 0., two_islands);
+    const DirectBrimResult gapped =
+        direct_brim("outer_only", 2., 1.2, two_islands);
+
+    REQUIRE_FALSE(narrow.paths.empty());
+    REQUIRE_FALSE(wide.paths.empty());
+    REQUIRE_FALSE(gapped.paths.empty());
+    CHECK(total_path_length(wide.paths) > total_path_length(narrow.paths));
+    CHECK(get_extents(gapped.paths).size().x() >
+          get_extents(narrow.paths).size().x());
+    CHECK(narrow.islands.size() >= 2);
+    CHECK(wide.islands.size() >= 2);
+}
+
+TEST_CASE("Current brim ears and shape helpers cover valid stale and empty data",
+          "[Brim][BrimEars][Geometry][Current]")
+{
+    const ExPolygons bottom{brim_rectangle(-5., -5., 5., 5.)};
+    BrimPoints points{
+        BrimPoint(0.f, 0.f, -0.1f, 8.f, 0),
+        BrimPoint(10.f, 10.f, -0.1f, 8.f, 0),
+        BrimPoint(10.f, 10.f, -0.1f, 8.f, 999),
+    };
+    DynamicPrintConfig ear_config = support_defaults();
+    ear_config.set_deserialize_strict("brim_type", "brim_ears");
+    ear_config.set("brim_object_gap", 0.15);
+    ear_config.set("skirt_loops", 0);
+    Model ear_model;
+    ModelObject *ear_object = ear_model.add_object();
+    ear_object->add_volume(make_cube(10., 10., 1.));
+    ear_object->add_instance();
+    ear_object->brim_points = points;
+    Print ear_print;
+    process_print(ear_print, ear_model, ear_config);
+    REQUIRE(ear_print.has_brim());
+    REQUIRE(ear_print.objects().front()->model_object()->brim_points.size() ==
+            points.size());
+    Polylines ear_paths;
+    for (const auto &entry : ear_print.get_brimMap())
+        entry.second.collect_polylines(ear_paths);
+    CHECK(std::all_of(ear_paths.begin(), ear_paths.end(),
+                      [](const Polyline &path) { return path.size() >= 2; }));
+
+    Vec2d square_moment;
+    REQUIRE(compSecondMoment(bottom.front().contour, square_moment));
+    CHECK(square_moment.x() > 0.);
+    CHECK(square_moment.y() > 0.);
+
+    double moment_x = 0.;
+    double moment_y = 0.;
+    REQUIRE(compSecondMoment(ExPolygons{bottom.front(),
+                                      brim_rectangle(30., 0., 40., 10.)},
+                             moment_x, moment_y));
+    CHECK(moment_x > square_moment.x());
+    CHECK(moment_y > square_moment.y());
+    CHECK_FALSE(compSecondMoment(ExPolygons{}, moment_x, moment_y));
+    CHECK_FALSE(compSecondMoment(Polygon{}, square_moment));
+}
+
+TEST_CASE("Current brim offset helper terminates on empty and thin areas",
+          "[Brim][Geometry][Current]")
+{
+    DynamicPrintConfig config = support_defaults();
+    Print print;
+    Model model;
+    ModelObject *object = model.add_object();
+    object->add_volume(make_cube(10., 10., 1.));
+    object->add_instance();
+    apply_model(print, model, config);
+    const Flow flow = print.brim_flow();
+
+    CHECK(tryExPolygonOffset({}, print, flow).empty());
+    const ExPolygons thin{
+        brim_rectangle(0., 0., 0.3, 0.3)
+    };
+    const Polygons loops = tryExPolygonOffset(thin, print, flow);
+    CHECK(std::all_of(loops.begin(), loops.end(),
+                      [](const Polygon &loop) { return loop.size() >= 3; }));
+}
+
+TEST_CASE("Current brim config rejects invalid public values",
+          "[Brim][Config][Current]")
+{
+    DynamicPrintConfig config = support_defaults();
+    REQUIRE_THROWS_AS(config.set_deserialize_strict("brim_type",
+                                                     "definitely_not_a_brim"),
+                      BadOptionValueException);
+    REQUIRE_THROWS_AS(config.set_deserialize_strict("brim_width", "wide"),
+                      BadOptionValueException);
 }

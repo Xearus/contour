@@ -462,6 +462,12 @@ simplification; support plane collection, offsets, layer ordering and
 parameters; and deep config cloning, serialization, substitutions, validation,
 nozzle maps, geometry gates, and indexed application.
 
+The brim/support/tooling wave reaches **53.25% lines**, **64.19% functions**,
+and **29.18% branches** (81,153/152,396 core lines), adding 308 executed core
+lines. It covers outer/inner/combined brim output, gaps and ears, support
+storage/layer merge/contact parameters, flow solver capacity/group behavior,
+custom tool ordering, wipe no-ops, and G-code custom-marker index alignment.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

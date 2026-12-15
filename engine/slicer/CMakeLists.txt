@@ -174,6 +174,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_assembly.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_buildvolume.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_calib.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_config_deep.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_circle.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_color.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_cut_utils.cpp"
@@ -182,6 +183,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_rectilinear.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_layer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_mesh_formats.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_model.cpp"
@@ -191,10 +193,12 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_common.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")
     target_include_directories(contour_current_advanced_tests PRIVATE
-        "${CONTOUR_UPSTREAM_DIR}/tests")
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/src/libslic3r")
     target_compile_definitions(contour_current_advanced_tests PRIVATE
         CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE)
     target_link_libraries(contour_current_advanced_tests PRIVATE libslic3r)

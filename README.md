@@ -455,6 +455,13 @@ lines. Thirteen cases deepen preset clone/rename/delete/default/compatibility,
 3MF load strategy/progress/cancellation/error paths, and tool ordering, sparse
 layer, invalid mapping, and wipe compaction behavior.
 
+The layer/support/config wave reaches **53.05% lines**, **63.98% functions**,
+and **29.11% branches** (80,845/152,396 core lines), adding 602 executed core
+lines. It covers layer backup/restore, merged slices, flows, adaptive state and
+simplification; support plane collection, offsets, layer ordering and
+parameters; and deep config cloning, serialization, substitutions, validation,
+nozzle maps, geometry gates, and indexed application.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

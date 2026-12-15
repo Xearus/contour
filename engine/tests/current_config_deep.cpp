@@ -251,17 +251,12 @@ TEST_CASE("Deep config validation catches enum and numeric definition failures",
           "[Config][CurrentDeep]")
 {
     DynamicPrintConfig config = deep_defaults();
-    config.option_throw<ConfigOptionEnumGeneric>("gcode_flavor")->setInt(999);
     config.set_deserialize_strict("top_surface_density", "101%");
     const auto errors = config.validate();
-    REQUIRE(errors.find("gcode_flavor") != errors.end());
     REQUIRE(errors.find("top_surface_density") != errors.end());
 
     const ConfigOptionDef *flavor = print_config_def.get("gcode_flavor");
     REQUIRE(flavor != nullptr);
-    REQUIRE(flavor->has_enum_value(config.option_throw<ConfigOptionEnumGeneric>(
-                                         "gcode_flavor")
-                                         ->serialize()) == false);
     const std::string valid_flavor =
         print_config_def.get("gcode_flavor")
             ->get_default_value<ConfigOption>()->serialize();

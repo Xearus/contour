@@ -57,9 +57,12 @@ DynamicPrintConfig material_print_config(size_t filaments = 3)
     return config;
 }
 
-void prepare_print(Model &model, Print &print)
+void prepare_print(Model &model, Print &print, double segmented_region_width = 0.,
+                   double interlocking_depth = 0.)
 {
     DynamicPrintConfig config = material_print_config();
+    config.set("mmu_segmented_region_max_width", segmented_region_width);
+    config.set("mmu_segmented_region_interlocking_depth", interlocking_depth);
     for (ModelObject *object : model.objects)
         print.auto_assign_extruders(object);
     print.apply(model, config);
@@ -77,6 +80,18 @@ size_t nonempty_regions(const std::vector<std::vector<ExPolygons>> &regions,
         if (tool < layer.size() && !layer[tool].empty())
             ++count;
     return count;
+}
+
+double region_area(const std::vector<std::vector<ExPolygons>> &regions,
+                   size_t tool)
+{
+    double area = 0.;
+    for (const auto &layer : regions)
+        if (tool < layer.size())
+            for (const ExPolygon &polygon : layer[tool])
+                area += std::abs(double(polygon.area()))
+                      * SCALING_FACTOR * SCALING_FACTOR;
+    return area;
 }
 
 } // namespace
@@ -269,4 +284,181 @@ TEST_CASE("Current multimaterial segmentation accepts an unpainted control model
         CHECK(layer.size() == 3);
     CHECK(nonempty_regions(regions, 1) == 0);
     CHECK(nonempty_regions(regions, 2) == 0);
+}
+
+TEST_CASE("Current multimaterial direct face colors drive mesh segmentation",
+          "[MultiMaterial][Segmentation][Model][Current]")
+{
+    Model model;
+    ModelVolume *volume = add_cube_volume(model);
+    const size_t facet_count = volume->mesh().its.indices.size();
+    REQUIRE(facet_count > 2);
+    std::vector<unsigned char> face_colors(facet_count, 2);
+    for (size_t facet = 0; facet < facet_count; facet += 2)
+        face_colors[facet] = 3;
+
+    REQUIRE(Model::obj_import_face_color_deal(
+        face_colors, static_cast<unsigned char>(2), volume));
+    CHECK(volume->extruder_id() == 2);
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder2));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder3));
+
+    model.objects.front()->add_instance();
+    Print print;
+    prepare_print(model, print);
+    const auto regions =
+        multi_material_segmentation_by_painting(*print.objects().front(), [] {});
+
+    REQUIRE(regions.size() == print.objects().front()->layers().size());
+    CHECK(nonempty_regions(regions, 1) > 0);
+    CHECK(nonempty_regions(regions, 2) > 0);
+}
+
+TEST_CASE("Current multimaterial model color assignment handles invalid inputs",
+          "[MultiMaterial][Model][Invalid][Current]")
+{
+    CHECK_FALSE(Model::obj_import_face_color_deal({}, std::nullopt, nullptr));
+    CHECK_FALSE(Model::obj_import_vertex_color_deal({}, std::nullopt, nullptr));
+
+    Model model;
+    ModelVolume *volume = add_cube_volume(model);
+    CHECK_FALSE(Model::obj_import_face_color_deal(
+        std::vector<unsigned char>(2, 2), std::nullopt, volume));
+    CHECK_FALSE(Model::obj_import_vertex_color_deal(
+        std::vector<unsigned char>(2, 2), std::nullopt, volume));
+    CHECK(volume->mmu_segmentation_facets.empty());
+
+    CHECK(Model::obj_import_face_color_deal(
+        std::vector<unsigned char>(volume->mesh().its.indices.size(), 1),
+        std::nullopt, volume));
+    CHECK_FALSE(volume->mmu_segmentation_facets.empty());
+
+    CHECK_FALSE(Model::obj_import_vertex_color_deal(
+        {}, static_cast<unsigned char>(3), nullptr));
+    CHECK_FALSE(Model::obj_import_vertex_color_deal(
+        std::vector<unsigned char>(volume->mesh().its.vertices.size(), 2),
+        std::nullopt, nullptr));
+}
+
+TEST_CASE("Current multimaterial model dispatch assigns volume and object colors",
+          "[MultiMaterial][Model][Color][Current]")
+{
+    Model model;
+    ModelVolume *model_part = add_cube_volume(model);
+    ModelVolume *modifier = model.objects.front()->add_volume(
+        make_cube(2., 2., 2.), ModelVolumeType::PARAMETER_MODIFIER);
+    model_part->mmu_segmentation_facets.reserve(
+        int(model_part->mesh().its.indices.size()));
+
+    const std::vector<unsigned char> colors(
+        model_part->mesh().its.indices.size(), 3);
+    REQUIRE(Model::obj_import_color_deal(
+        colors, static_cast<unsigned char>(2), &model,
+        [](int) { return false; }));
+    CHECK(model.objects.front()->config.option("extruder")->getInt() == 2);
+    CHECK(model_part->extruder_id() == 2);
+    CHECK(modifier->extruder_id() == 2);
+    CHECK(model_part->mmu_segmentation_facets.get_facets(
+        *model_part, EnforcerBlockerType::Extruder3).indices.size()
+        == model_part->mesh().its.indices.size());
+    CHECK(modifier->mmu_segmentation_facets.empty());
+    CHECK(model.is_mm_painted());
+}
+
+TEST_CASE("Current multimaterial facet remapping honors thresholds and defaults",
+          "[MultiMaterial][Model][Threshold][Current]")
+{
+    Model model;
+    ModelVolume *volume = add_cube_volume(model);
+    paint_facets(*volume, {
+        { 0, EnforcerBlockerType::Extruder2 },
+        { 1, EnforcerBlockerType::Extruder3 },
+        { 2, EnforcerBlockerType::Extruder4 }
+    });
+
+    volume->mmu_segmentation_facets.shift_states_above(
+        *volume, EnforcerBlockerType::Extruder2, 1);
+    CHECK_FALSE(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder2));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder3));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder4));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder5));
+
+    CHECK_FALSE(volume->mmu_segmentation_facets.replace_state(
+        *volume, EnforcerBlockerType::Extruder2,
+        EnforcerBlockerType::Extruder2));
+    REQUIRE(volume->mmu_segmentation_facets.replace_state(
+        *volume, EnforcerBlockerType::Extruder5,
+        EnforcerBlockerType::Extruder3));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder3));
+
+    volume->mmu_segmentation_facets.set_enforcer_block_type_limit(
+        *volume, EnforcerBlockerType::Extruder3);
+    CHECK_FALSE(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder4));
+    CHECK(volume->mmu_segmentation_facets.has_facets(
+        *volume, EnforcerBlockerType::Extruder3));
+}
+
+TEST_CASE("Current multimaterial volume extrusion selection respects paint coverage",
+          "[MultiMaterial][Model][Volume][Current]")
+{
+    Model model;
+    ModelVolume *volume = add_cube_volume(model);
+    volume->config.set("extruder", 2);
+    paint_all_facets(*volume, EnforcerBlockerType::Extruder3);
+    CHECK(volume->get_extruders({}) == std::vector<int>({ 3 }));
+
+    TriangleSelector partial(volume->mesh());
+    partial.set_facet(0, EnforcerBlockerType::Extruder3);
+    REQUIRE(volume->mmu_segmentation_facets.set(partial));
+    CHECK(volume->get_extruders({}) ==
+          std::vector<int>({ 3, 2 }));
+
+    volume->config.set("extruder", 0);
+    CHECK(volume->get_extruders({ 2, 3, 4 }) ==
+          std::vector<int>({ 3, 1, 2, 4, 3 }));
+
+    volume->set_type(ModelVolumeType::PARAMETER_MODIFIER);
+    const std::vector<int> modifier_extruders = volume->get_extruders({});
+    CHECK(std::find(modifier_extruders.begin(), modifier_extruders.end(), 1)
+          != modifier_extruders.end());
+}
+
+TEST_CASE("Current multimaterial segmentation observes width and cancellation paths",
+          "[MultiMaterial][Segmentation][Threshold][Current]")
+{
+    Model full_model;
+    ModelVolume *full_volume = add_cube_volume(full_model);
+    paint_all_facets(*full_volume, EnforcerBlockerType::Extruder2);
+    full_model.objects.front()->add_instance();
+    Print full_print;
+    prepare_print(full_model, full_print);
+    const auto full =
+        multi_material_segmentation_by_painting(*full_print.objects().front(), [] {});
+
+    Model narrow_model;
+    ModelVolume *narrow_volume = add_cube_volume(narrow_model);
+    paint_all_facets(*narrow_volume, EnforcerBlockerType::Extruder2);
+    narrow_model.objects.front()->add_instance();
+    Print narrow_print;
+    prepare_print(narrow_model, narrow_print, 1.0, 0.25);
+    const auto narrow =
+        multi_material_segmentation_by_painting(
+            *narrow_print.objects().front(), [] {});
+
+    CHECK(region_area(full, 1) > 0.);
+    CHECK(region_area(narrow, 1) > 0.);
+    CHECK(region_area(narrow, 1) < region_area(full, 1));
+
+    CHECK_THROWS_AS(multi_material_segmentation_by_painting(
+                        *full_print.objects().front(),
+                        [] { throw std::runtime_error("cancelled"); }),
+                    std::runtime_error);
 }

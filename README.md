@@ -468,6 +468,12 @@ lines. It covers outer/inner/combined brim output, gaps and ears, support
 storage/layer merge/contact parameters, flow solver capacity/group behavior,
 custom tool ordering, wipe no-ops, and G-code custom-marker index alignment.
 
+The multimaterial/emboss/interlocking wave reaches **54.26% lines**, **65.10%**
+functions, and **29.86% branches** (82,704/152,425 core lines), adding 1,551
+executed core lines. It covers face-color and volume segmentation, paint and
+threshold paths, headless font/glyph/shape/projection emboss operations,
+voxel walking/dilation, overlap segmentation, and connector entry states.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -528,6 +528,11 @@ Honeycomb and CrossHatch implementations across solid and holed topology,
 density, angle, and layer phases. It executes **125/132 Honeycomb lines** and
 **118/122 CrossHatch lines**, with 243 production lines reached in total.
 
+The bridge-detection wave exercises owned and borrowed regions, automatic and
+forced directions, precise and standard coverage, unsupported edges, and the
+fully airborne case. It raises `BridgeDetector.cpp` from zero to **215/224
+lines**, **258/436 branches**, and **11/11 functions**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

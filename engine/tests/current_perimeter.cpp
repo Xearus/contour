@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "libslic3r/Arachne/WallToolPaths.hpp"
+#include "libslic3r/BridgeDetector.hpp"
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/ExtrusionEntity.hpp"
 #include "libslic3r/ExtrusionEntityCollection.hpp"
@@ -185,6 +186,50 @@ TEST_CASE("Current classic and Arachne generators preserve perimeter topology",
             REQUIRE_FALSE(result.fill_no_overlap.empty());
         }
     }
+}
+
+TEST_CASE("Current bridge detector resolves anchors coverage and unsupported edges",
+          "[Bridge][Perimeter][Current]")
+{
+    const ExPolygon bridge = rectangle(20., 10.);
+    ExPolygons lower;
+    ExPolygon left = rectangle(6., 14.);
+    left.translate(Point::new_scale(-2., -2.));
+    lower.push_back(std::move(left));
+    ExPolygon right = rectangle(6., 14.);
+    right.translate(Point::new_scale(16., -2.));
+    lower.push_back(std::move(right));
+    const ExPolygons regions{bridge};
+
+    for (const bool use_owned_polygon : {false, true}) {
+        DYNAMIC_SECTION(
+            (use_owned_polygon ? "owned polygon" : "borrowed regions"))
+        {
+            BridgeDetector detector = use_owned_polygon ?
+                BridgeDetector(bridge, lower, scale_(line_width)) :
+                BridgeDetector(regions, lower, scale_(line_width));
+
+            REQUIRE(detector.detect_angle());
+            REQUIRE(std::isfinite(detector.angle));
+            REQUIRE(detector.angle >= 0.);
+            REQUIRE(detector.angle < PI);
+            REQUIRE_FALSE(detector.coverage().empty());
+            REQUIRE_FALSE(detector.coverage(detector.angle, true).empty());
+
+            detector.unsupported_edges(detector.angle);
+            REQUIRE(detector.detect_angle(0.));
+            REQUIRE(detector.detect_angle(1e-6));
+            REQUIRE(detector.detect_angle(PI));
+            detector.unsupported_edges(PI / 2.);
+            detector.coverage(-1., false);
+        }
+    }
+
+    BridgeDetector airborne(bridge, ExPolygons{},
+                            scale_(line_width));
+    REQUIRE_FALSE(airborne.detect_angle());
+    REQUIRE(airborne.coverage().empty());
+    REQUIRE(airborne.unsupported_edges().empty());
 }
 
 TEST_CASE("Current generators and reachable Arachne API handle thin walls",

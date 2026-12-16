@@ -474,6 +474,12 @@ executed core lines. It covers face-color and volume segmentation, paint and
 threshold paths, headless font/glyph/shape/projection emboss operations,
 voxel walking/dilation, overlap segmentation, and connector entry states.
 
+The plane-path/merge/SVG wave reaches **54.81% lines**, **65.61%**
+functions, and **30.14% branches** (83,538/152,425 core lines), adding 834
+executed core lines. It covers Archimedean/Hilbert/Octagram fill and ironing,
+adaptive merge eligibility/bands/slabs, and centered headless SVG extrusion,
+transforms, compound holes, strokes, gradients, and invalid inputs.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

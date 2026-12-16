@@ -184,6 +184,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_rectilinear.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_plane_path.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_interlocking.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_layer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
@@ -195,7 +196,9 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg_format.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_common.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_merge.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")
     target_include_directories(contour_current_advanced_tests PRIVATE

@@ -93,7 +93,7 @@
       "case": "PresetBundle::construct_full_config",
       "source": "src/libslic3r/PresetBundle.cpp:103",
       "assertion": "compose a full configuration from loaded presets",
-      "status": "Direct invocation with either constructed defaults or successfully loaded bundled Anker presets terminates in SIGSEGV in the headless process. The large configuration-composition function is therefore not counted as validated behavior; no fake success-shaped coverage is retained."
+      "status": "Resolved in Contour by creating absent destination and variant options, defaulting empty self-index variant counts, and preserving per-filament compatibility, inheritance, and ID metadata in the multi-filament path. Real bundled Anker one-filament, multi-filament, and extruder-variant configurations now construct and pass the current-presets regression."
     },
     {
       "case": "Simplify mesh by Quadric edge collapse to 5%",

@@ -562,6 +562,13 @@ zero-tolerance paths. It reaches **76/80 lines**, **72/120 branches**, and
 **56.39% lines**, **67.03% functions**, and **31.08% branches**
 (86,033/152,566 core lines).
 
+The support-recommendation wave resolves bundled JSON and typed parameter
+variants, then validates all built-in material-pair rules and priority
+selectors. It reaches **114/144 lines**, **217/514 branches**, and **8/8
+functions** in `SupportRecommendedParams.cpp`; the clean core total is
+**56.45% lines**, **67.08% functions**, and **31.14% branches**
+(86,133/152,572 core lines).
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

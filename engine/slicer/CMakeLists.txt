@@ -202,6 +202,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg_format.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_common.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_recommended.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_merge.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")

@@ -166,6 +166,37 @@ TEST_CASE("Current radial zigzag API respects topology density and angle",
     }
 }
 
+TEST_CASE("Current three-dimensional infills stay inside topology across layers",
+          "[Fill][3DInfill][Current]")
+{
+    for (const InfillPattern pattern : {ip3DHoneycomb, ipCrossHatch}) {
+        for (const ExPolygon &shape :
+             {square_with_optional_hole(false), ring(9., 3.5)}) {
+            for (const double density : {0.2, 0.35, 0.65}) {
+                for (const double angle : {0., PI / 4.}) {
+                    for (const size_t layer : {size_t{0}, size_t{1},
+                                               size_t{2}, size_t{7}}) {
+                        auto filler = make_filler(
+                            pattern, shape, 0.6, angle, layer,
+                            0.2 * double(layer + 1));
+                        FillParams params = make_params(density);
+                        params.pattern = pattern;
+                        Surface surface(stInternal, shape);
+
+                        const Polylines paths =
+                            filler->fill_surface(&surface, params);
+                        require_paths_inside(shape, paths, 0.02);
+                        const double coverage =
+                            path_length(paths) * scale_(filler->spacing);
+                        REQUIRE(coverage > 0.);
+                        REQUIRE(coverage <= std::abs(shape.area()) * 2.5);
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("Current conformal API keeps neighboring layers locked together",
           "[Fill][Conformal][Current]")
 {

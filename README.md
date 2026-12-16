@@ -523,6 +523,11 @@ executed core lines. Real one-filament, multi-filament, and extruder-variant
 Anker configurations now construct safely, preserving every filament ID,
 compatibility condition, and inheritance entry.
 
+The three-dimensional infill wave covers the previously unexecuted 3D
+Honeycomb and CrossHatch implementations across solid and holed topology,
+density, angle, and layer phases. It executes **125/132 Honeycomb lines** and
+**118/122 CrossHatch lines**, with 243 production lines reached in total.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

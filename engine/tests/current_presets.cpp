@@ -919,6 +919,61 @@ TEST_CASE("Bundled filament preset inherits material temperatures and ID",
     REQUIRE(preset->config.option("filament_density")->serialize() == "1.24");
 }
 
+TEST_CASE("Bundled presets construct full current FFF configurations",
+          "[PresetBundle][FullConfig][Resource]")
+{
+    PresetBundle bundle;
+    load_bundled_anker(bundle);
+    REQUIRE(bundle.printers.select_preset_by_name(
+        "Anker M5 0.4 nozzle", true, true));
+    bundle.update_compatible(PresetSelectCompatibleType::Always);
+
+    Preset second = bundle.filaments.get_selected_preset();
+    second.name = "Second Filament";
+    second.filament_id = "GFG00";
+    second.config.option<ConfigOptionStrings>("filament_type")->values = {"PETG"};
+
+    std::vector<Preset> single{bundle.filaments.get_selected_preset()};
+    const DynamicPrintConfig one =
+        PresetBundle::construct_full_config(
+            bundle.printers.get_selected_preset(),
+            bundle.prints.get_selected_preset(),
+            bundle.project_config, single, false,
+            std::nullopt, std::nullopt);
+    CHECK(one.option<ConfigOptionStrings>("filament_ids")->size() == 1);
+    CHECK(one.option<ConfigOptionInts>("filament_self_index")->size() >= 1);
+    CHECK(one.opt_float("layer_height") > 0.);
+
+    std::vector<Preset> multiple{
+        bundle.filaments.get_selected_preset(), second};
+    const DynamicPrintConfig two =
+        PresetBundle::construct_full_config(
+            bundle.printers.get_selected_preset(),
+            bundle.prints.get_selected_preset(),
+            bundle.project_config, multiple, false,
+            std::vector<int>{1, 2},
+            std::vector<int>{int(nvtStandard), int(nvtStandard)});
+    CHECK(two.option<ConfigOptionStrings>("filament_type")->values ==
+          (std::vector<std::string>{"PLA", "PETG"}));
+    CHECK(two.option<ConfigOptionStrings>("filament_ids")->values.size() == 2);
+    CHECK(two.option<ConfigOptionInts>("filament_map")->values ==
+          (std::vector<int>{1, 2}));
+    CHECK(two.option<ConfigOptionInts>("filament_self_index")->size() >= 2);
+
+    const DynamicPrintConfig variant =
+        PresetBundle::construct_full_config(
+            bundle.printers.get_selected_preset(),
+            bundle.prints.get_selected_preset(),
+            bundle.project_config, multiple, true,
+            std::vector<int>{1, 2},
+            std::vector<int>{int(nvtStandard), int(nvtStandard)});
+    CHECK(variant.option("filament_extruder_variant") != nullptr);
+    CHECK(variant.option("print_extruder_variant") != nullptr);
+    CHECK(variant.option<ConfigOptionStrings>("filament_ids")->size() == 2);
+    CHECK(variant.option<ConfigOptionInts>("filament_map")->values ==
+          (std::vector<int>{1, 2}));
+}
+
 TEST_CASE("Bundled printer preset inherits base machine limits",
           "[PresetBundle][Resource]")
 {

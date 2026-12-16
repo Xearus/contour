@@ -517,6 +517,12 @@ nozzle map is rebalanced within compatible extruder/nozzle capacity, all five
 inherited failing seeds now satisfy their constraints, and the full generated
 60-case FilamentGroup property matrix passes.
 
+The bundled-preset construction wave reaches **55.74% lines**, **66.42%**
+functions, and **30.70% branches** (85,042/152,569 core lines), adding 201
+executed core lines. Real one-filament, multi-filament, and extruder-variant
+Anker configurations now construct safely, preserving every filament ID,
+compatibility condition, and inheritance entry.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -186,8 +186,13 @@ DynamicPrintConfig PresetBundle::construct_full_config(
         inherits.emplace_back(filament_inherits);
         filament_ids.emplace_back(in_filament_presets[0].filament_id);
 
-        std::vector<int> &filament_self_indice = out.option<ConfigOptionInts>("filament_self_index", true)->values;
-        int               index_size           = out.option<ConfigOptionStrings>("filament_extruder_variant")->size();
+        std::vector<int> &filament_self_indice =
+            out.option<ConfigOptionInts>("filament_self_index", true)->values;
+        auto *filament_variants =
+            out.option<ConfigOptionStrings>("filament_extruder_variant", true);
+        int index_size = filament_variants->size();
+        if (index_size == 0)
+            index_size = 1;
         filament_self_indice.resize(index_size, 1);
     } else {
         std::vector<const DynamicPrintConfig *> filament_configs;
@@ -203,6 +208,12 @@ DynamicPrintConfig PresetBundle::construct_full_config(
             filament_temp_configs[i] = *(filament_configs[i]);
             if (apply_extruder && ((extruder_count > 1) || different_extruder))
                 filament_temp_configs[i].update_values_to_printer_extruders(out, extruder_count, extruder_volume_type_count, nozzle_volume_types, filament_options_with_variant, "", "filament_extruder_variant", 1, filament_maps[i], (NozzleVolumeType)filament_volume_maps[i]);
+            compatible_printers_condition.emplace_back(
+                in_filament_presets[i].compatible_printers_condition());
+            compatible_prints_condition.emplace_back(
+                in_filament_presets[i].compatible_prints_condition());
+            inherits.emplace_back(in_filament_presets[i].inherits());
+            filament_ids.emplace_back(in_filament_presets[i].filament_id);
         }
 
         // loop through options and apply them to the resulting config.
@@ -211,6 +222,8 @@ DynamicPrintConfig PresetBundle::construct_full_config(
             if (key == "compatible_prints" || key == "compatible_printers") continue;
             // Get a destination option.
             ConfigOption *opt_dst = out.option(key, false);
+            if (opt_dst == nullptr)
+                continue;
             if (opt_dst->is_scalar()) {
                 // Get an option, do not create if it does not exist.
                 const ConfigOption *opt_src = filament_temp_configs.front().option(key);
@@ -226,7 +239,11 @@ DynamicPrintConfig PresetBundle::construct_full_config(
                         opt_vec_dst->set(filament_opts);
                     } else {
                         for (size_t i = 0; i < num_filaments; ++i) {
-                            const ConfigOptionVectorBase *filament_option = static_cast<const ConfigOptionVectorBase *>(filament_temp_configs[i].option(key));
+                            const ConfigOptionVectorBase *filament_option =
+                                static_cast<const ConfigOptionVectorBase *>(
+                                    filament_temp_configs[i].option(key));
+                            if (filament_option == nullptr)
+                                continue;
                             if (i == 0)
                                 opt_vec_dst->set(filament_option);
                             else
@@ -241,7 +258,11 @@ DynamicPrintConfig PresetBundle::construct_full_config(
 
         if (apply_extruder) {
             std::vector<int> &filament_self_indice = out.option<ConfigOptionInts>("filament_self_index", true)->values;
-            int               index_size           = out.option<ConfigOptionStrings>("filament_extruder_variant")->size();
+            auto *filament_variants =
+                out.option<ConfigOptionStrings>("filament_extruder_variant", true);
+            int index_size = filament_variants->size();
+            if (index_size == 0)
+                index_size = 1;
             filament_self_indice.resize(index_size, 1);
             for (size_t i = 0; i < num_filaments && i < filament_self_indice.size(); i++) {
                 filament_self_indice[i] = int(i + 1);
@@ -249,7 +270,11 @@ DynamicPrintConfig PresetBundle::construct_full_config(
         } else {
             // append filament_self_index
             std::vector<int> &filament_self_indice = out.option<ConfigOptionInts>("filament_self_index", true)->values;
-            int               index_size           = out.option<ConfigOptionStrings>("filament_extruder_variant")->size();
+            auto *filament_variants =
+                out.option<ConfigOptionStrings>("filament_extruder_variant", true);
+            int index_size = filament_variants->size();
+            if (index_size == 0)
+                index_size = 1;
             filament_self_indice.resize(index_size, 1);
             int k = 0;
             for (size_t i = 0; i < num_filaments; i++) {

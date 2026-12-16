@@ -480,6 +480,12 @@ executed core lines. It covers Archimedean/Hilbert/Octagram fill and ironing,
 adaptive merge eligibility/bands/slabs, and centered headless SVG extrusion,
 transforms, compound holes, strokes, gradients, and invalid inputs.
 
+The filament-group utility wave reaches **54.88% lines**, **65.70%**
+functions, and **30.18% branches** (83,646/152,425 core lines), adding 108
+executed core lines. It covers color/metadata ordering, capacity derivation,
+unprintable limit remapping, multi-nozzle change estimates, used-value updates,
+and preferred candidate retention.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

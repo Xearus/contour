@@ -1,6 +1,8 @@
 #include <catch2/catch.hpp>
 
 #include "libslic3r/FilamentMixer.hpp"
+#include "libslic3r/FilamentGroupUtils.hpp"
+#include "libslic3r/FilamentGroup.hpp"
 #include "libslic3r/FlushVolCalc.hpp"
 #include "libslic3r/MultiNozzleUtils.hpp"
 #include "libslic3r/Utils.hpp"
@@ -395,4 +397,125 @@ TEST_CASE("Current multi-nozzle recorder predicts only real purge transitions",
     CHECK(recorder.get_nozzle_in_extruder(1) == 0);
     recorder.clear_nozzle_status(0);
     CHECK(recorder.is_nozzle_empty(0));
+}
+
+TEST_CASE("Current filament group utilities normalize colors and ordering",
+          "[FilamentGroup][Utils][Current]")
+{
+    const FilamentGroupUtils::Color red("#F02080");
+    const FilamentGroupUtils::Color alpha("#F0208080");
+    CHECK(red.to_hex_str() == "#f02080");
+    CHECK(alpha.to_hex_str(true) == "#f0208080");
+    CHECK(red == FilamentGroupUtils::Color(0xF0, 0x20, 0x80));
+    CHECK(red != alpha);
+    CHECK(alpha < red);
+
+    FilamentGroupUtils::MachineFilamentInfo first;
+    first.color = red;
+    first.type = "PLA";
+    first.is_support = false;
+    FilamentGroupUtils::MachineFilamentInfo second = first;
+    second.filament_id = "different-product-id";
+    CHECK_FALSE(first < second);
+    CHECK_FALSE(second < first);
+    second.is_support = true;
+    CHECK(first < second);
+}
+
+TEST_CASE("Current filament group capacities include or ignore external slots",
+          "[FilamentGroup][Capacity][Current]")
+{
+    using namespace FilamentGroupUtils;
+    const std::vector<std::map<int, int>> ams{
+        {{4, 2}, {1, 1}}, {{8, 1}}};
+    CHECK(calc_max_group_size(ams, false) == std::vector<int>({9, 8}));
+    CHECK(calc_max_group_size({}, false) == std::vector<int>({1, 1}));
+    CHECK(calc_max_group_size({}, true) == std::vector<int>({0, 0}));
+}
+
+TEST_CASE("Current filament group limits merge conflicts and remap indices",
+          "[FilamentGroup][Limits][Current]")
+{
+    using namespace FilamentGroupUtils;
+    std::set<int> first{0, 2, 4};
+    std::set<int> second{1, 2, 4, 5};
+    REQUIRE(remove_intersection(first, second));
+    CHECK(first == std::set<int>({0}));
+    CHECK(second == std::set<int>({1, 5}));
+
+    std::vector<std::set<int>> limits;
+    REQUIRE_FALSE(collect_unprintable_limits(
+        {{0, 1}, {1, 2}}, {{2}, {3}}, limits));
+    CHECK(limits.size() == 2);
+
+    std::vector<std::set<int>> extracted;
+    extract_indices({7, 11, 19}, {{7, 19}, {11, 31}}, extracted);
+    CHECK(extracted == std::vector<std::set<int>>{{0, 2}, {1}});
+
+    std::map<int, int> fixed;
+    extract_unprintable_limit_indices(
+        {{7, 19}, {11}}, {7, 11, 19}, fixed);
+    CHECK(fixed == std::map<int, int>{{0, 0}, {1, 1}, {2, 0}});
+
+    std::unordered_map<int, std::vector<int>> flexible;
+    extract_unprintable_limit_indices(
+        {{7, 19}, {11}}, {7, 11, 19}, flexible);
+    CHECK(flexible.at(0) == std::vector<int>{0});
+    CHECK(flexible.at(1) == std::vector<int>{1});
+    CHECK(flexible.at(2) == std::vector<int>{0});
+    CHECK(check_printable({{0, 1}, {2}}, fixed) == false);
+}
+
+TEST_CASE("Current filament group mapping counts nozzle and extruder changes",
+          "[FilamentGroup][Changes][Current]")
+{
+    using namespace FilamentGroupUtils;
+    const std::vector<NozzleInfo> nozzles{
+        nozzle(0, 0), nozzle(1, 0), nozzle(2, 1)};
+    const auto grouped = MultiNozzleUtils::LayeredNozzleGroupResult::create(
+        std::vector<std::vector<int>>{{0, 0, 2}, {0, 1, 2}},
+        nozzles, {0, 1, 2},
+        {{0, 1, 2}, {0, 1, 2}});
+    REQUIRE(grouped.has_value());
+    CHECK(get_estimate_extruder_change_count(
+              {{0, 1, 2}, {0, 1, 2}}, *grouped) == 2);
+    CHECK(get_estimate_nozzle_change_count(
+              {{0, 1, 2}, {0, 1, 2}}, *grouped) == 1);
+    const auto changes =
+        get_estimate_extruder_filament_change_count(*grouped);
+    CHECK(changes.first == 1);
+    CHECK(changes.second >= 1);
+    CHECK(changes.second <= 3);
+
+    const auto mapping = build_extruder_nozzle_list({
+        nozzle(2, 1), nozzle(0, 0), nozzle(1, 0)});
+    CHECK(mapping.at(0) == std::vector<int>{0, 1});
+    CHECK(mapping.at(1) == std::vector<int>{2});
+}
+
+TEST_CASE("Current filament value replacement is limited to used indices",
+          "[FilamentGroup][Update][Current]")
+{
+    CHECK(FilamentGroupUtils::update_used_filament_values(
+              {1, 2, 3, 4}, {9, 8, 7, 6}, {0, 2}) ==
+          std::vector<int>({9, 2, 7, 4}));
+    CHECK(FilamentGroupUtils::update_used_filament_values(
+              {1, 2}, {8, 9}, {}) == std::vector<int>({1, 2}));
+}
+
+TEST_CASE("Current memoryed group heap retains the best preferred candidates",
+          "[FilamentGroup][Memory][Current]")
+{
+    FilamentGroupUtils::MemoryedGroupHeap heap;
+    FilamentGroupUtils::update_memoryed_groups(
+        FilamentGroupUtils::MemoryedGroup({0, 1}, 90., 2),
+        30., 20., heap);
+    FilamentGroupUtils::update_memoryed_groups(
+        FilamentGroupUtils::MemoryedGroup({0, 2}, 50., 1),
+        30., 20., heap);
+    FilamentGroupUtils::update_memoryed_groups(
+        FilamentGroupUtils::MemoryedGroup({0, 3}, 70., 2),
+        30., 20., heap);
+    REQUIRE(heap.size() == 2);
+    CHECK_FALSE(heap.top().group.empty());
 }

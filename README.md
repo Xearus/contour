@@ -540,6 +540,11 @@ recalculation, non-adjustable lines, and zero-duration segments. It executes
 production caller in the headless smoothing pipeline. Recalculation now
 iterates the cooling-node map instead of treating sparse IDs as dense indices.
 
+The print-conflict wave exercises cross-object overlap and crossing detection,
+same-object and support-role suppression, positive/negative raster directions,
+and multi-object layer queues. It raises `ConflictChecker.cpp` from 2 to
+**110/205 lines**, **126/366 branches**, and **8/14 functions**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

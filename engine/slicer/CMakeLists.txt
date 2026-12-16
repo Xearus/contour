@@ -177,6 +177,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_config_deep.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_circle.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_color.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_conflict_checker.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_cut_utils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_emboss.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_extrusion_simulator.cpp"

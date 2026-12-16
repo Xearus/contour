@@ -545,6 +545,11 @@ same-object and support-role suppression, positive/negative raster directions,
 and multi-object layer queues. It raises `ConflictChecker.cpp` from 2 to
 **110/205 lines**, **126/366 branches**, and **8/14 functions**.
 
+The headless log-redaction wave covers direct field masking, recursive JSON
+objects and arrays, embedded JSON, numeric sensitive fields, and unknown
+field pass-through. It reaches **107/125 lines**, **179/357 branches**, and
+**10/10 functions**, and fixes IPv4 masking to preserve the dotted suffix.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

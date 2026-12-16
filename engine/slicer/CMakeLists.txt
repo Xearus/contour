@@ -179,6 +179,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_color.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_conflict_checker.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_cut_utils.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_desensitize.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_emboss.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_extrusion_simulator.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_edgegrid.cpp"

@@ -32,20 +32,13 @@ std::string Desensitize::dev_ip(const std::string& str)
 {
     if (!s_enable_cross_talk) { return str; }
 
-    std::string format_ip = str;
-    size_t pos_st = 0;
-    size_t pos_en = 0;
-
-    for (int i = 0; i < 2; i++) {
-        pos_en = format_ip.find('.', pos_st + 1);
-        if (pos_en == std::string::npos) {
-            return str;
-        }
-        format_ip.replace(pos_st, pos_en - pos_st, "***");
-        pos_st = pos_en + 1;
-    }
-
-    return format_ip;
+    const size_t first_dot = str.find('.');
+    if (first_dot == std::string::npos)
+        return str;
+    const size_t second_dot = str.find('.', first_dot + 1);
+    if (second_dot == std::string::npos)
+        return str;
+    return "***.***" + str.substr(second_dot);
 }
 
 // warning: do not use KV in this function; KV calls it to mask values, so using KV here recurses

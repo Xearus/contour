@@ -450,9 +450,28 @@ if(BUILD_TESTING)
         TIMEOUT 180 LABELS "pipeline;features"
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
+
+    add_executable(contour_filament_group_tests
+        "${CONTOUR_UPSTREAM_DIR}/tests/filament_group/filament_group_regression_main.cpp")
+    target_include_directories(contour_filament_group_tests PRIVATE
+        "${CONTOUR_UPSTREAM_DIR}/src"
+        "${CONTOUR_UPSTREAM_DIR}/tests"
+        "${CONTOUR_UPSTREAM_DIR}/tests/filament_group")
+    target_compile_definitions(contour_filament_group_tests PRIVATE
+        CATCH_CONFIG_NO_POSIX_SIGNALS CATCH_CONFIG_FAST_COMPILE
+        "FG_TEST_DATA_DIR=\"${CONTOUR_UPSTREAM_DIR}/tests/filament_group/data\""
+        "FG_TEST_GOLDEN_DIR=\"${CONTOUR_UPSTREAM_DIR}/tests/filament_group/golden\"")
+    target_link_libraries(contour_filament_group_tests PRIVATE libslic3r)
+    add_test(NAME contour.filament-group-property
+        COMMAND contour_filament_group_tests "[filament_group][property]")
+    set_tests_properties(contour.filament-group-property PROPERTIES
+        TIMEOUT 600 LABELS "multimaterial;filament-group;property")
     if(CONTOUR_ENABLE_COVERAGE)
         set_tests_properties(contour.current-support PROPERTIES TIMEOUT 2400)
         set_tests_properties(contour.current-print PROPERTIES TIMEOUT 2400)
+        set_tests_properties(contour.filament-group-property PROPERTIES TIMEOUT 2400)
+        target_compile_definitions(contour_filament_group_tests PRIVATE
+            CONTOUR_COVERAGE_TEST)
         set_tests_properties(contour.slicing-features contour.library-slicing-features
             PROPERTIES TIMEOUT 2400)
         set_property(TEST contour.slicing-features contour.library-slicing-features

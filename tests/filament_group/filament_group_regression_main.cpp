@@ -254,7 +254,11 @@ TEST_CASE("FilamentGroup property checks", "[filament_group][property]") {
         INFO("Flush cost: " << result.flush_cost);
         INFO("Elapsed: " << result.elapsed_ms << " ms");
 
+#ifdef CONTOUR_COVERAGE_TEST
+        REQUIRE(result.elapsed_ms < 60000.0);
+#else
         REQUIRE(result.elapsed_ms < 10000.0);
+#endif
         REQUIRE(result.flush_cost >= 0);
 
         auto used_filaments = collect_sorted_used_filaments(tc.context.model_info.layer_filaments);

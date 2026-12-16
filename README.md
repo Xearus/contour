@@ -511,6 +511,10 @@ functions, and **30.62% branches** (84,753/152,427 core lines), adding 243
 additional core lines beyond the prior planner/classification wave. Seeded
 property cases execute mode, strategy, timing, capacity, and constrained-slot
 transitions without masking the five inherited oversubscription regressions.
+The finalized capacity repair raises it to **55.62% lines**, **66.34%**
+functions, and **30.62% branches** (84,841/152,550 lines): the final selected
+nozzle map is rebalanced within compatible extruder/nozzle capacity, and all
+five inherited failing seeds now satisfy their constraints.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

@@ -87,7 +87,7 @@
       "case": "FilamentGroup generated property checks",
       "source": "tests/filament_group/filament_group_regression_main.cpp:244",
       "assertion": "result.constraints_ok",
-      "status": "The inherited deterministic 60-case property matrix runs, but five current planner cases oversubscribe a nozzle's configured filament capacity (prop_a_basic_0, prop_a_stress_0, prop_a_stress_2, prop_a_constraint_2, prop_a_mode_match). 175 other property assertions pass. This is retained as evidence of a live planner constraint bug, not converted into a passing coverage shortcut."
+      "status": "Resolved in Contour by repairing the final selected nozzle map against per-extruder capacity and unprintable volume/extruder constraints. The five inherited failing seeds (prop_a_basic_0, prop_a_stress_0, prop_a_stress_2, prop_a_constraint_2, prop_a_mode_match) are reconstructed deterministically and now satisfy result.constraints_ok."
     },
     {
       "case": "PresetBundle::construct_full_config",

@@ -601,3 +601,43 @@ TEST_CASE("Current filament group planner executes the stable generated state ma
                           [](int group) { return group >= 0; }));
     }
 }
+
+TEST_CASE("Current filament group planner preserves capacity on known regression seeds",
+          "[FilamentGroup][Planner][Regression][Current]")
+{
+    struct Regression {
+        int seed;
+        int min_filaments;
+        int max_filaments;
+        int min_layers;
+        int max_layers;
+        bool constrained;
+        FGMode mode;
+    };
+    const std::vector<Regression> regressions{
+        {90000, 2, 6, 100, 400, false, FGMode::FlushMode},
+        {90100, 7, 10, 500, 1000, false, FGMode::FlushMode},
+        {90102, 7, 10, 500, 1000, false, FGMode::FlushMode},
+        {90202, 3, 8, 100, 400, true, FGMode::FlushMode}
+    };
+    for (const Regression &regression : regressions) {
+        FGTest::TestRng rng(regression.seed);
+        const int filaments =
+            rng.rand_int(regression.min_filaments, regression.max_filaments);
+        const int layers =
+            rng.rand_int(regression.min_layers, regression.max_layers);
+        const FGTest::TestCase test = FGTest::build_test_case(
+            "capacity-regression-" + std::to_string(regression.seed),
+            "A", regression.seed, filaments, layers, false,
+            regression.constrained, regression.mode, FGStrategy::BestCost,
+            false);
+        const FGTest::TestResult evaluated =
+            FGTest::run_and_evaluate(test.context);
+        CHECK(evaluated.constraints_ok);
+    }
+
+    const FGTest::TestCase match = FGTest::build_test_case(
+        "capacity-regression-90400", "A", 90400, 5, 200, false, false,
+        FGMode::MatchMode, FGStrategy::BestCost, false);
+    CHECK(FGTest::run_and_evaluate(match.context).constraints_ok);
+}

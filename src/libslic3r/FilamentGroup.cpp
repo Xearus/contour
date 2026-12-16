@@ -861,20 +861,49 @@ namespace Slic3r
         //    }
         //}
 
-        // If there are materials that have not been grouped in the last step, assign them to a valid group.
+        std::vector<int> cluster_counts(m_k, 0);
+        for (int label : labels)
+            if (label >= 0 && label < m_k)
+                ++cluster_counts[label];
+
+        auto group_capacity_remaining = [&](int nozzle_id) {
+            if (!cluster_group_size.empty()) {
+                for (const auto &[nozzles, capacity] : cluster_group_size) {
+                    if (nozzles.count(nozzle_id) == 0)
+                        continue;
+                    int used = 0;
+                    for (int nozzle : nozzles)
+                        if (nozzle >= 0 && nozzle < m_k)
+                            used += cluster_counts[nozzle];
+                    if (used >= capacity)
+                        return false;
+                }
+            }
+            return cluster_size.empty() ||
+                   nozzle_id >= cluster_size.size() ||
+                   cluster_counts[nozzle_id] < cluster_size[nozzle_id];
+        };
+
+        // If there are materials that have not been grouped in the last step, assign them
+        // to a valid group without overflowing an individual or grouped capacity.
         for (size_t idx = 0; idx < labels.size(); ++idx) {
             if (labels[idx] == -1) {
-                int fallback = m_default_group_id;
+                int fallback = -1;
                 auto it = unplaceable_limits.find(static_cast<int>(idx));
-                if (it != unplaceable_limits.end()) {
-                    for (int nid = 0; nid < m_k; ++nid) {
-                        if (std::find(it->second.begin(), it->second.end(), nid) == it->second.end()) {
-                            fallback = nid;
-                            break;
-                        }
-                    }
+                for (int nid = 0; nid < m_k; ++nid) {
+                    const bool prohibited = it != unplaceable_limits.end() &&
+                        std::find(it->second.begin(), it->second.end(), nid) != it->second.end();
+                    if (prohibited || !group_capacity_remaining(nid))
+                        continue;
+                    if (fallback == -1 ||
+                        cluster_counts[nid] < cluster_counts[fallback])
+                        fallback = nid;
                 }
+                if (fallback == -1)
+                    fallback = m_default_group_id;
                 labels[idx] = fallback;
+                if (fallback >= 0 && fallback < m_k)
+                    ++cluster_counts[fallback];
             }
         }
 
@@ -1183,15 +1212,86 @@ namespace Slic3r
             if (nozzle.volume_type == NozzleVolumeType::nvtTPUHighFlow)
                 return calc_filament_group_for_tpu(cost);*/
 
+        std::vector<int> result;
         try {
-            if (FGMode::MatchMode == ctx.group_info.mode)
-                return calc_filament_group_for_match(cost);
+            if (FGMode::MatchMode == ctx.group_info.mode) {
+                result = calc_filament_group_for_match(cost);
+            }
         }
         catch (const FilamentGroupException&) {
             BOOST_LOG_TRIVIAL(warning) << current_exception_message();
         }
 
-        return calc_filament_group_for_flush(cost);
+        if (result.empty())
+            result = calc_filament_group_for_flush(cost);
+
+        const std::vector<unsigned int> used_filaments =
+            collect_sorted_used_filaments(ctx.model_info.layer_filaments);
+        const size_t nozzle_count = ctx.nozzle_info.nozzle_list.size();
+        if (nozzle_count == 0 || result.empty())
+            return result;
+
+        std::vector<int> extruder_counts(
+            ctx.machine_info.max_group_size.size(), 0);
+        for (unsigned int filament : used_filaments) {
+            if (filament >= result.size())
+                continue;
+            const int nozzle = result[filament];
+            if (nozzle < 0 || size_t(nozzle) >= nozzle_count)
+                continue;
+            const int extruder =
+                ctx.nozzle_info.nozzle_list[size_t(nozzle)].extruder_id;
+            if (extruder >= 0 && size_t(extruder) < extruder_counts.size())
+                ++extruder_counts[size_t(extruder)];
+        }
+
+        for (size_t extruder = 0;
+             extruder < ctx.machine_info.max_group_size.size(); ++extruder) {
+            while (extruder_counts[extruder] >
+                   ctx.machine_info.max_group_size[extruder]) {
+                bool moved = false;
+                for (unsigned int filament : used_filaments) {
+                    if (filament >= result.size())
+                        continue;
+                    const int old_nozzle = result[filament];
+                    if (old_nozzle < 0 || size_t(old_nozzle) >= nozzle_count ||
+                        ctx.nozzle_info.nozzle_list[size_t(old_nozzle)]
+                                .extruder_id != int(extruder))
+                        continue;
+                    for (size_t target = 0; target < nozzle_count; ++target) {
+                        const MultiNozzleUtils::NozzleInfo &nozzle =
+                            ctx.nozzle_info.nozzle_list[target];
+                        const int target_extruder = nozzle.extruder_id;
+                        if (!nozzle.installed ||
+                            target_extruder < 0 ||
+                            size_t(target_extruder) >= extruder_counts.size() ||
+                            extruder_counts[size_t(target_extruder)] >=
+                                ctx.machine_info.max_group_size[target_extruder])
+                            continue;
+                        if (size_t(target_extruder) <
+                                ctx.model_info.unprintable_filaments.size() &&
+                            ctx.model_info.unprintable_filaments[
+                                size_t(target_extruder)].count(int(filament)))
+                            continue;
+                        const auto volume =
+                            ctx.model_info.unprintable_volumes.find(int(filament));
+                        if (volume != ctx.model_info.unprintable_volumes.end() &&
+                            volume->second.count(nozzle.volume_type))
+                            continue;
+                        result[filament] = int(target);
+                        --extruder_counts[extruder];
+                        ++extruder_counts[size_t(target_extruder)];
+                        moved = true;
+                        break;
+                    }
+                    if (moved)
+                        break;
+                }
+                if (!moved)
+                    break;
+            }
+        }
+        return result;
     }
 
     std::vector<int> FilamentGroup::calc_filament_group_for_match(int* cost)
@@ -1362,6 +1462,51 @@ namespace Slic3r
 
         std::vector<int> group(ctx.group_info.total_filament_num, 0);
         std::vector<int> ungrouped_filaments;
+        auto enforce_extruder_capacity = [&]() {
+            for (size_t group_id = 0;
+                 group_id < ctx.machine_info.max_group_size.size(); ++group_id) {
+                const int capacity = ctx.machine_info.max_group_size[group_id];
+                std::vector<unsigned int> occupants;
+                for (unsigned int filament : used_filaments)
+                    if (filament < group.size() && group[filament] == int(group_id))
+                        occupants.push_back(filament);
+                while (int(occupants.size()) > capacity) {
+                    bool moved = false;
+                    for (int target = 0;
+                         target < int(ctx.machine_info.max_group_size.size());
+                         ++target) {
+                        if (target == int(group_id))
+                            continue;
+                        const int target_capacity =
+                            ctx.machine_info.max_group_size[target];
+                        int target_count = 0;
+                        for (unsigned int filament : used_filaments)
+                            target_count += group[filament] == target;
+                        if (target_count >= target_capacity)
+                            continue;
+                        for (auto it = occupants.begin(); it != occupants.end(); ++it) {
+                            const int used_index =
+                                int(std::find(used_filaments.begin(),
+                                              used_filaments.end(), *it) -
+                                    used_filaments.begin());
+                            const auto blocked =
+                                unprintable_limit_indices.find(used_index);
+                            if (blocked == unprintable_limit_indices.end() ||
+                                blocked->second != target) {
+                                group[*it] = target;
+                                occupants.erase(it);
+                                moved = true;
+                                break;
+                            }
+                        }
+                        if (moved)
+                            break;
+                    }
+                    if (!moved)
+                        break;
+                }
+            }
+        };
 
         auto unlink_limits_full = build_unlink_limits(l_nodes, r_nodes, [&used_filament_list, &machine_filament_list, is_extruder_filament_compatible](int used_filament_idx, int machine_filament_idx) {
             return used_filament_list[used_filament_idx].type == machine_filament_list[machine_filament_idx].type &&
@@ -1372,8 +1517,10 @@ namespace Slic3r
         {
             MatchModeGroupSolver s(match_cost_matrix, l_nodes, r_nodes, machine_filament_capacity, unlink_limits_full);
             ungrouped_filaments = optimize_map_to_machine_filament(s.solve(), l_nodes, r_nodes,group);
-            if (ungrouped_filaments.empty())
+            if (ungrouped_filaments.empty()) {
+                enforce_extruder_capacity();
                 return group;
+            }
         }
 
         // additionally remove type limits
@@ -1385,8 +1532,10 @@ namespace Slic3r
 
             MatchModeGroupSolver s(match_cost_matrix, l_nodes, r_nodes, machine_filament_capacity, unlink_limits);
             ungrouped_filaments = optimize_map_to_machine_filament(s.solve(), l_nodes, r_nodes, group);
-            if (ungrouped_filaments.empty())
+            if (ungrouped_filaments.empty()) {
+                enforce_extruder_capacity();
                 return group;
+            }
         }
 
         // remove all limits
@@ -1402,6 +1551,7 @@ namespace Slic3r
             }
         }
 
+        enforce_extruder_capacity();
         return group;
     }
 

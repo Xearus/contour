@@ -550,6 +550,12 @@ objects and arrays, embedded JSON, numeric sensitive fields, and unknown
 field pass-through. It reaches **107/125 lines**, **179/357 branches**, and
 **10/10 functions**, and fixes IPv4 masking to preserve the dotted suffix.
 
+The clean re-evaluation from a newly configured and fully rebuilt coverage tree
+reaches **56.33% lines**, **66.99% functions**, and **31.04% branches**
+(85,938/152,566 core lines). It runs all 53 tests against matching gcov notes;
+the serial rerun of the timing-sensitive FilamentGroup property suite removes
+CPU-contention timing noise from the measurement.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

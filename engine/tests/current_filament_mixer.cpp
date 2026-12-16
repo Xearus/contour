@@ -4,6 +4,7 @@
 #include "libslic3r/FilamentGroupUtils.hpp"
 #include "libslic3r/FilamentGroup.hpp"
 #include "../../tests/filament_group/fg_test_utils.hpp"
+#include "../../tests/filament_group/fg_test_evaluator.hpp"
 #include "libslic3r/FlushVolCalc.hpp"
 #include "libslic3r/MultiNozzleUtils.hpp"
 #include "libslic3r/Utils.hpp"
@@ -572,5 +573,31 @@ TEST_CASE("Current filament group planning remains valid with constrained slots"
                     CHECK_FALSE(test.context.model_info
                                     .unprintable_filaments[extruder]
                                     .count(filament));
+    }
+}
+
+TEST_CASE("Current filament group planner executes the stable generated state matrix",
+          "[FilamentGroup][Planner][Property][Current]")
+{
+    const std::vector<std::string> machines{"A", "B", "C"};
+    for (int index = 0; index < 30; ++index) {
+        const std::string machine = machines[size_t(index) % machines.size()];
+        const int filaments = 3 + index % 6;
+        const FGTest::TestCase test = FGTest::build_test_case(
+            "current-matrix-" + std::to_string(index),
+            machine, 93000 + index, filaments, 10 + index % 20,
+            index % 4 == 0, index % 5 == 0,
+            index % 7 == 0 ? FGMode::MatchMode : FGMode::FlushMode,
+            index % 3 == 0 ? FGStrategy::BestFit : FGStrategy::BestCost,
+            index % 6 == 0);
+        const FGTest::TestResult evaluated =
+            FGTest::run_and_evaluate(test.context);
+        CHECK(evaluated.elapsed_ms >= 0.);
+        CHECK(evaluated.elapsed_ms < 20'000.);
+        CHECK(evaluated.filament_map.size() == size_t(filaments));
+        CHECK(evaluated.flush_cost >= 0);
+        CHECK(std::all_of(evaluated.filament_map.begin(),
+                          evaluated.filament_map.end(),
+                          [](int group) { return group >= 0; }));
     }
 }

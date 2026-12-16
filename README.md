@@ -506,6 +506,12 @@ lines. Strong, hybrid and organic supports run across perforated, bridge and
 enforcer geometry with branch-angle, threshold, interface, layer, critical
 region, build-plate and determinism checks.
 
+The generated filament-planner wave reaches **55.60% lines**, **66.35%**
+functions, and **30.62% branches** (84,753/152,427 core lines), adding 243
+additional core lines beyond the prior planner/classification wave. Seeded
+property cases execute mode, strategy, timing, capacity, and constrained-slot
+transitions without masking the five inherited oversubscription regressions.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

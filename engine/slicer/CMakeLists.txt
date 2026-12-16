@@ -451,6 +451,7 @@ if(BUILD_TESTING)
         WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=")
     if(CONTOUR_ENABLE_COVERAGE)
+        set_tests_properties(contour.current-support PROPERTIES TIMEOUT 2400)
         set_tests_properties(contour.current-print PROPERTIES TIMEOUT 2400)
         set_tests_properties(contour.slicing-features contour.library-slicing-features
             PROPERTIES TIMEOUT 2400)

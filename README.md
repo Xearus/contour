@@ -500,6 +500,12 @@ and constrained filament assignment. `Arrange`, texture-to-color painting and
 the disabled STEP loader are now characterized in `engine/upstream.json` as
 compiled operations that are not reachable from Contour's STL-to-G-code path.
 
+The TreeSupport matrix wave reaches **55.44% lines**, **66.18% functions**,
+and **30.54% branches** (84,510/152,427 core lines), adding 195 executed core
+lines. Strong, hybrid and organic supports run across perforated, bridge and
+enforcer geometry with branch-angle, threshold, interface, layer, critical
+region, build-plate and determinism checks.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

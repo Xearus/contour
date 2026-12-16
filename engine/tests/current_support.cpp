@@ -7,6 +7,8 @@
 #include "libslic3r/BrimEarsPoint.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <numeric>
 #include <utility>
 
@@ -269,13 +271,39 @@ void require_valid_support(const Print &print)
     REQUIRE(total_support_volume(object) > 0.);
     for (size_t i = 0; i < layers.size(); ++i) {
         const SupportLayer &layer = *layers[i];
+        REQUIRE(std::isfinite(layer.print_z));
+        REQUIRE(std::isfinite(layer.height));
         REQUIRE(layer.print_z > 0.);
         REQUIRE(layer.height > 0.);
-        if (!layer.support_fills.empty())
+        if (!layer.support_fills.empty()) {
+            REQUIRE(std::isfinite(layer.support_fills.total_volume()));
             REQUIRE(layer.support_fills.total_volume() > 0.);
+        }
         if (i > 0)
             REQUIRE(layer.print_z > layers[i - 1]->print_z);
     }
+}
+
+struct SupportGeometrySnapshot
+{
+    std::vector<double> layer_z;
+    std::vector<double> layer_height;
+    std::vector<double> volume;
+    Points              path_points;
+};
+
+SupportGeometrySnapshot support_geometry_snapshot(const PrintObject &object)
+{
+    SupportGeometrySnapshot snapshot;
+    for (const SupportLayer *layer : object.support_layers()) {
+        snapshot.layer_z.push_back(layer->print_z);
+        snapshot.layer_height.push_back(layer->height);
+        snapshot.volume.push_back(layer->support_fills.total_volume());
+        const ExtrusionEntityCollection flattened = layer->support_fills.flatten();
+        for (const ExtrusionEntity *entity : flattened.entities)
+            entity->collect_points(snapshot.path_points);
+    }
+    return snapshot;
 }
 
 } // namespace
@@ -669,8 +697,162 @@ TEST_CASE("Current tree support parameters change branch and interface geometry"
     REQUIRE(has_support_role(stout_object, erSupportMaterial));
     REQUIRE(has_support_role(slim_object, erSupportMaterialInterface));
     REQUIRE(has_support_role(stout_object, erSupportMaterialInterface));
+    const Points slim_points =
+        support_path_points(slim_object, erSupportMaterial);
+    const Points stout_points =
+        support_path_points(stout_object, erSupportMaterial);
+    CHECK_FALSE(slim_points.empty());
+    CHECK_FALSE(stout_points.empty());
+    const bool points_equal = slim_points.size() == stout_points.size()
+        && std::equal(slim_points.begin(), slim_points.end(),
+                      stout_points.begin());
+    CHECK_FALSE(points_equal);
     CHECK(total_support_volume(slim_object) !=
           Approx(total_support_volume(stout_object)));
+}
+
+TEST_CASE("Current tree support bounded parameter matrix emits finite printable geometry",
+          "[Support][TreeSupport][TreeSupport3D][Matrix][Current]")
+{
+    enum class ModelKind { perforated, bridge, enforcer };
+    struct Case
+    {
+        const char *name;
+        ModelKind model;
+        const char *support_type;
+        const char *style;
+        int threshold_angle;
+        double branch_angle;
+        int wall_loops;
+        int top_layers;
+        int bottom_layers;
+        double layer_height;
+        double top_z;
+        double bottom_z;
+        bool on_build_plate_only;
+        bool critical_regions_only;
+        double tip_diameter;
+        double base_angle;
+        const char *base_pattern;
+    };
+
+    const std::array<Case, 6> cases{{
+        { "strong-perforated-tight", ModelKind::perforated, "tree(auto)",
+          "tree_strong", 18, 20., 0, 2, 1, 0.12, 0.12, 0.08, false, false,
+          0.3, 0., "rectilinear-grid" },
+        { "strong-perforated-wide", ModelKind::perforated, "tree(auto)",
+          "tree_strong", 65, 55., 2, 1, 0, 0.24, 0.3, 0.2, true, false,
+          1.8, 45., "honeycomb" },
+        { "hybrid-bridge-lean", ModelKind::bridge, "tree(auto)",
+          "tree_hybrid", 25, 25., 1, 2, 0, 0.16, 0.16, 0.16, false, false,
+          0.5, 30., "rectilinear" },
+        { "hybrid-bridge-wide", ModelKind::bridge, "tree(auto)",
+          "tree_hybrid", 70, 50., 2, 1, 2, 0.28, 0.28, 0.12, true, true,
+          1.5, 75., "rectilinear-grid" },
+        { "organic-enforcer-dense", ModelKind::enforcer, "tree(manual)",
+          "tree_organic", 30, 30., 1, 3, 0, 0.14, 0.14, 0.1, false, false,
+          0.4, 90., "lightning" },
+        { "organic-enforcer-releasing", ModelKind::enforcer, "tree(manual)",
+          "tree_organic", 80, 50., 0, 1, 1, 0.2, 0.4, 0.3, true, false,
+          2., 15., "rectilinear" },
+    }};
+
+    for (const Case &tree_case : cases) {
+        INFO("matrix case: " << tree_case.name);
+        Model model;
+        switch (tree_case.model) {
+        case ModelKind::perforated:
+            add_perforated_overhang(model);
+            break;
+        case ModelKind::bridge:
+            add_bridge(model);
+            break;
+        case ModelKind::enforcer:
+            add_bridge_with_enforcer(model);
+            break;
+        }
+
+        DynamicPrintConfig config = support_defaults();
+        config.set("enable_support", true);
+        config.set_deserialize_strict("support_type", tree_case.support_type);
+        config.set_deserialize_strict("support_style", tree_case.style);
+        config.set("support_threshold_angle", tree_case.threshold_angle);
+        config.set("tree_support_branch_angle", tree_case.branch_angle);
+        config.set("tree_support_branch_distance", 2.5);
+        config.set("tree_support_branch_diameter", 4.);
+        config.set("tree_support_tip_diameter", tree_case.tip_diameter);
+        config.set("tree_support_wall_count", tree_case.wall_loops);
+        config.set("support_interface_top_layers", tree_case.top_layers);
+        config.set("support_interface_bottom_layers", tree_case.bottom_layers);
+        config.set("support_top_z_distance", tree_case.top_z);
+        config.set("support_bottom_z_distance", tree_case.bottom_z);
+        config.set("support_on_build_plate_only", tree_case.on_build_plate_only);
+        config.set("support_critical_regions_only",
+                   tree_case.critical_regions_only);
+        config.set("support_remove_small_overhang", false);
+        config.set("layer_height", tree_case.layer_height);
+        config.set("initial_layer_print_height", tree_case.layer_height);
+        config.set("independent_support_layer_height", false);
+        config.set("support_angle", tree_case.base_angle);
+        config.set_deserialize_strict("support_base_pattern",
+                                     tree_case.base_pattern);
+        config.set("support_base_pattern_spacing", 1.8);
+        config.set_deserialize_strict("support_interface_pattern", "rectilinear");
+        config.set("support_interface_spacing", 0.2);
+
+        Print print;
+        process_print(print, model, config);
+
+        require_valid_support(print);
+        const PrintObject &object = *print.objects().front();
+        REQUIRE(has_support_role(object, erSupportMaterial));
+        if (tree_case.top_layers > 0 || tree_case.bottom_layers > 0)
+            REQUIRE(has_support_role(object, erSupportMaterialInterface));
+        const SupportGeometrySnapshot snapshot =
+            support_geometry_snapshot(object);
+        REQUIRE_FALSE(snapshot.path_points.empty());
+    }
+}
+
+TEST_CASE("Current tree support geometry is deterministic across repeated prints",
+          "[Support][TreeSupport][Determinism][Current]")
+{
+    auto process = [](Print &print) {
+        Model model;
+        add_perforated_overhang(model);
+        DynamicPrintConfig config = support_defaults();
+        config.set("enable_support", true);
+        config.set_deserialize_strict("support_type", "tree(auto)");
+        config.set_deserialize_strict("support_style", "tree_hybrid");
+        config.set("support_threshold_angle", 45);
+        config.set("tree_support_branch_angle", 35.);
+        config.set("tree_support_wall_count", 2);
+        config.set("support_interface_top_layers", 2);
+        config.set("support_interface_bottom_layers", 1);
+        config.set("support_on_build_plate_only", true);
+        config.set("support_angle", 45.);
+        config.set_deserialize_strict("support_base_pattern", "rectilinear-grid");
+        process_print(print, model, config);
+    };
+
+    Print first;
+    Print second;
+    process(first);
+    process(second);
+
+    require_valid_support(first);
+    require_valid_support(second);
+    const SupportGeometrySnapshot first_snapshot =
+        support_geometry_snapshot(*first.objects().front());
+    const SupportGeometrySnapshot second_snapshot =
+        support_geometry_snapshot(*second.objects().front());
+    REQUIRE(first_snapshot.layer_z == second_snapshot.layer_z);
+    REQUIRE(first_snapshot.layer_height == second_snapshot.layer_height);
+    REQUIRE(first_snapshot.volume.size() == second_snapshot.volume.size());
+    for (size_t i = 0; i < first_snapshot.volume.size(); ++i)
+        REQUIRE(first_snapshot.volume[i] ==
+                Approx(second_snapshot.volume[i]).margin(0.01));
+    REQUIRE(first_snapshot.path_points == second_snapshot.path_points);
 }
 
 TEST_CASE("Current manual overhang enforcer is bounded by the selected support style",

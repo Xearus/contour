@@ -172,6 +172,7 @@ if(BUILD_TESTING)
     add_executable(contour_current_advanced_tests
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/main.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_assembly.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_arc_fitter.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_buildvolume.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_calib.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_config_deep.cpp"

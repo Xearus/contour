@@ -556,6 +556,12 @@ reaches **56.33% lines**, **66.99% functions**, and **31.04% branches**
 the serial rerun of the timing-sensitive FilamentGroup property suite removes
 CPU-contention timing noise from the measurement.
 
+The arc-fitting wave exercises circular, linear, mixed, reversed, short, and
+zero-tolerance paths. It reaches **76/80 lines**, **72/120 branches**, and
+**2/2 functions** in `ArcFitter.cpp`; the clean core total rises to
+**56.39% lines**, **67.03% functions**, and **31.08% branches**
+(86,033/152,566 core lines).
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

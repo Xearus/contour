@@ -84,6 +84,18 @@
   ],
   "known_quality_regressions": [
     {
+      "case": "FilamentGroup generated property checks",
+      "source": "tests/filament_group/filament_group_regression_main.cpp:244",
+      "assertion": "result.constraints_ok",
+      "status": "The inherited deterministic 60-case property matrix runs, but five current planner cases oversubscribe a nozzle's configured filament capacity (prop_a_basic_0, prop_a_stress_0, prop_a_stress_2, prop_a_constraint_2, prop_a_mode_match). 175 other property assertions pass. This is retained as evidence of a live planner constraint bug, not converted into a passing coverage shortcut."
+    },
+    {
+      "case": "PresetBundle::construct_full_config",
+      "source": "src/libslic3r/PresetBundle.cpp:103",
+      "assertion": "compose a full configuration from loaded presets",
+      "status": "Direct invocation with either constructed defaults or successfully loaded bundled Anker presets terminates in SIGSEGV in the headless process. The large configuration-composition function is therefore not counted as validated behavior; no fake success-shaped coverage is retained."
+    },
+    {
       "case": "Simplify mesh by Quadric edge collapse to 5%",
       "source": "tests/libslic3r/test_indexed_triangle_set.cpp:282",
       "assertion": "is_similar(its, mesh.its, cfg)",

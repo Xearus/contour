@@ -72,8 +72,9 @@ float SmoothCalculator::recaculate_layer_time(int layer_id, std::vector<PerExtru
 {
     // rewrite feedrate
     for (size_t obj_id = 0; obj_id < layers_wall_collection[layer_id].size(); ++obj_id) {
-        for (size_t node_id = 0; node_id < layers_wall_collection[layer_id][obj_id].cooling_nodes.size(); ++node_id) {
-            CoolingNode &node = layers_wall_collection[layer_id][obj_id].cooling_nodes[node_id];
+        for (auto &entry :
+             layers_wall_collection[layer_id][obj_id].cooling_nodes) {
+            CoolingNode &node = entry.second;
             // set outwall speed
             exclude_participate_in_speed_slowdown(node.outwall_line, extruder_adjustments, node);
         }

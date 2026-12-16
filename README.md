@@ -533,6 +533,13 @@ forced directions, precise and standard coverage, unsupported edges, and the
 fully airborne case. It raises `BridgeDetector.cpp` from zero to **215/224
 lines**, **258/436 branches**, and **11/11 functions**.
 
+The G-code smoothing wave covers sparse cooling-node IDs, feed-rate filtering,
+recalculation, non-adjustable lines, and zero-duration segments. It executes
+**98/128 lines**, **79/132 branches**, and **7/10 functions** in
+`Smoothing.cpp`; the remaining three private layer-time functions have no
+production caller in the headless smoothing pipeline. Recalculation now
+iterates the cooling-node map instead of treating sparse IDs as dense indices.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

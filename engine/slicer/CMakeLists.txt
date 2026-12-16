@@ -183,6 +183,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_edgegrid.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_filament_mixer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_gcode_smoothing.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_rectilinear.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_fill_plane_path.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_interlocking.cpp"

@@ -917,6 +917,23 @@ bool do_boolean(McutMesh& srcMesh, const McutMesh& cutMesh, const std::string& b
                 TriangleMesh tri_part = mcut_to_triangle_mesh(*src_part);
                 its_merge(all_its, tri_part.its);
             }
+        } else if (boolean_opts == "B_NOT_A") {
+            for (size_t j = 0; j < cut_parts.size(); ++j) {
+                auto cut_part = triangle_mesh_to_mcut(cut_parts[j]);
+                for (size_t i = 0; i < src_parts.size(); ++i) {
+                    if (cancel_cb && cancel_cb())
+                        return false;
+                    auto src_part = triangle_mesh_to_mcut(src_parts[i]);
+                    const bool success = do_boolean_single(
+                            *cut_part, *src_part, "A_NOT_B",
+                            cancel_cb, temp_progress_cb);
+                    ++count_index;
+                    if (! success)
+                        continue;
+                }
+                TriangleMesh tri_part = mcut_to_triangle_mesh(*cut_part);
+                its_merge(all_its, tri_part.its);
+            }
         } else if (boolean_opts == "INTERSECTION") {
             for (size_t i = 0; i < src_parts.size(); i++) {
                 for (size_t j = 0; j < cut_parts.size(); j++) {

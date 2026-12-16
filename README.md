@@ -575,6 +575,14 @@ filtered, unfiltered, rotated, and unrotated connector generation. It reaches
 `InterlockingGenerator.cpp`; the clean core total is **56.61% lines**,
 **67.19% functions**, and **31.24% branches** (86,368/152,572 core lines).
 
+The mesh-boolean wave covers CGAL difference/union/intersection, MCUT
+conversion, all four boolean modes, callbacks, cancellation, empty inputs, and
+disconnected components. It reaches **295/553 lines**, **298/1,044 branches**,
+and **28/57 functions** in `MeshBoolean.cpp`; the clean core total is
+**56.78% lines**, **67.35% functions**, and **31.32% branches**
+(86,635/152,588 core lines). The tests also repair the MCUT `B_NOT_A`
+dispatcher, which previously returned an empty result.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

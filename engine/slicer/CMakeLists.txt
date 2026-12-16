@@ -192,6 +192,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_interlocking.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_layer.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_measure.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_mesh_boolean.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_mesh_formats.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_model.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_orient.cpp"

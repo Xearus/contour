@@ -92,6 +92,21 @@
   ],
   "unintegrated_test_candidates": [
     {
+      "source": "src/libslic3r/Arrange.cpp and ModelArrange.cpp",
+      "classification": "operation-not-headless-fff-path",
+      "status": "The source is compiled into the headless closure, but its production call sites are arrangement/GUI operations. The public ModelArrange path reports coincident items as unplaced in the direct headless probe and does not change model ownership or instances; no slicing path calls it. Its 1,058 executable lines are retained in the total until Contour defines an arrange operation contract, not falsely credited as FFF execution."
+    },
+    {
+      "source": "src/libslic3r/TexturePainting.cpp and TextureToColor/ColorUtils.cpp, TextureToColor.cpp",
+      "classification": "operation-not-headless-fff-path",
+      "status": "Compiled for texture-aware OBJ/Assimp import but invoked from texture import/painting workflows, primarily through the GUI TextureImportDialog. The current headless C/Rust slice operation accepts STL and no texture/UV paint state. Zero-hit texture conversion is retained in the denominator as compiled but not part of reachable FFF conversion."
+    },
+    {
+      "source": "src/libslic3r/Format/STEP.cpp",
+      "classification": "operation-entrypoint-disabled",
+      "status": "The Step implementation class is compiled, but the headless load_step entrypoint is commented out and weakly probed by the current format test. No API/CLI path in the Contour conversion calls Step::load/mesh, so these compiled import branches are not reachable through FFF conversion."
+    },
+    {
       "source": "tests/libslic3r/test_voronoi.cpp",
       "case": "polygon Voronoi offsets",
       "classification": "behavior-mismatch-unresolved",

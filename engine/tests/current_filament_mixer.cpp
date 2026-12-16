@@ -3,6 +3,7 @@
 #include "libslic3r/FilamentMixer.hpp"
 #include "libslic3r/FilamentGroupUtils.hpp"
 #include "libslic3r/FilamentGroup.hpp"
+#include "../../tests/filament_group/fg_test_utils.hpp"
 #include "libslic3r/FlushVolCalc.hpp"
 #include "libslic3r/MultiNozzleUtils.hpp"
 #include "libslic3r/Utils.hpp"
@@ -518,4 +519,58 @@ TEST_CASE("Current memoryed group heap retains the best preferred candidates",
         30., 20., heap);
     REQUIRE(heap.size() == 2);
     CHECK_FALSE(heap.top().group.empty());
+}
+
+TEST_CASE("Current filament group planner handles deterministic flush match and best-fit modes",
+          "[FilamentGroup][Planner][Current]")
+{
+    const std::vector<std::tuple<std::string, FGMode, FGStrategy>> cases{
+        {"A", FGMode::FlushMode, FGStrategy::BestCost},
+        {"A", FGMode::MatchMode, FGStrategy::BestCost},
+        {"B", FGMode::FlushMode, FGStrategy::BestFit}
+    };
+    int seed = 12345;
+    for (const auto &[machine, mode, strategy] : cases) {
+        const FGTest::TestCase test = FGTest::build_test_case(
+            "current-" + std::to_string(seed), machine, seed++,
+            4, 8, false, false, mode, strategy, false);
+        FilamentGroup planner(test.context);
+        int cost = -1;
+        const std::vector<int> result = planner.calc_filament_group(&cost);
+        CHECK(result.size() == 4);
+        if (mode == FGMode::FlushMode)
+            CHECK(cost >= 0);
+        CHECK(std::all_of(result.begin(), result.end(),
+                          [](int group) { return group >= 0; }));
+        CHECK(planner.get_memoryed_groups().size() <= 50);
+    }
+}
+
+TEST_CASE("Current filament group planning remains valid with constrained slots",
+          "[FilamentGroup][Constraints][Current]")
+{
+    FGTest::TestRng rng(4242);
+    FGTest::TestCase test = FGTest::build_test_case(
+        "current-constrained", "B", 4242, 5, 12, true, true,
+        FGMode::FlushMode, FGStrategy::BestCost, false);
+    const auto used = collect_sorted_used_filaments(
+        test.context.model_info.layer_filaments);
+    FGTest::inject_unprintable_constraints(
+        test.context, used, rng, 2);
+    FGTest::inject_volume_constraints(
+        test.context, used, rng, 1);
+
+    FilamentGroup planner(test.context);
+    const std::vector<int> result = planner.calc_filament_group();
+    REQUIRE(result.size() == 5);
+    for (size_t filament = 0; filament < result.size(); ++filament) {
+        if (!test.context.model_info.unprintable_filaments.empty())
+            for (size_t extruder = 0;
+                 extruder < test.context.model_info.unprintable_filaments.size();
+                 ++extruder)
+                if (result[filament] == int(extruder))
+                    CHECK_FALSE(test.context.model_info
+                                    .unprintable_filaments[extruder]
+                                    .count(filament));
+    }
 }

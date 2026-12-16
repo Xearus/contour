@@ -493,6 +493,13 @@ reload, multi-object timelapse/sequencing, spiral export, purge matrices and
 multipliers, sparse/priming/scrape/bridge no-ops, tool counts, fine layers,
 serialization, and unwritable-output failure.
 
+The filament planner/classification wave reaches **55.32% lines**, **66.12%**
+functions, and **30.43% branches** (84,315/152,427 core lines), adding 296
+executed core lines. It exercises complete flush/match/best-fit planner modes
+and constrained filament assignment. `Arrange`, texture-to-color painting and
+the disabled STEP loader are now characterized in `engine/upstream.json` as
+compiled operations that are not reachable from Contour's STL-to-G-code path.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

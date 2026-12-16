@@ -3,6 +3,7 @@
 #include "libslic3r/ClipperUtils.hpp"
 #include "libslic3r/Interlocking/InterlockingGenerator.hpp"
 #include "libslic3r/Interlocking/VoxelUtils.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -61,6 +62,14 @@ DynamicPrintConfig interlocking_config()
     config.set("brim_width", 0.);
     config.set("enable_support", false);
     config.option<ConfigOptionFloats>("nozzle_diameter")->values = {0.4, 0.4};
+    config.option<ConfigOptionFloats>("filament_diameter")->values =
+        {1.75, 1.75};
+    config.option<ConfigOptionStrings>("filament_type")->values =
+        {"PLA", "PETG"};
+    config.option<ConfigOptionStrings>("filament_start_gcode")->values =
+        {"", ""};
+    config.option<ConfigOptionStrings>("filament_end_gcode")->values =
+        {"", ""};
     config.set("interlocking_beam", true);
     config.set("interlocking_beam_width", 0.4);
     config.set("interlocking_beam_layer_count", 2);
@@ -73,14 +82,18 @@ PrintObject *overlapping_print_object(Model &model, Print &print,
                                       const DynamicPrintConfig &config)
 {
     ModelObject *object = model.add_object();
+    ModelMaterial *left_material = model.add_material("left");
+    left_material->config.set("extruder", 1);
+    ModelMaterial *right_material = model.add_material("right");
+    right_material->config.set("extruder", 2);
     ModelVolume *left = object->add_volume(make_cube(4., 4., 1.));
-    left->config.set("extruder", 1);
+    left->set_material_id("left");
     left->config.set("interlocking_beam", true);
 
     TriangleMesh right_mesh = make_cube(4., 4., 1.);
     right_mesh.translate(2.f, 0.f, 0.f);
     ModelVolume *right = object->add_volume(right_mesh);
-    right->config.set("extruder", 2);
+    right->set_material_id("right");
     right->config.set("interlocking_beam", true);
 
     object->add_instance();
@@ -311,5 +324,52 @@ TEST_CASE("Public interlocking entry point rejects invalid connector settings",
         REQUIRE(object != nullptr);
         CHECK_NOTHROW(
             InterlockingGenerator::generate_interlocking_structure(object));
+    }
+}
+
+TEST_CASE("Current interlocking generator updates sliced multimaterial outlines",
+          "[Interlocking][InterlockingGenerator][Structure][Current]")
+{
+    for (const int boundary_avoidance : {0, 1}) {
+        for (const double orientation : {0., PI / 4.}) {
+            DYNAMIC_SECTION("avoidance " +
+                            std::to_string(boundary_avoidance) +
+                            " orientation " + std::to_string(orientation))
+            {
+                DynamicPrintConfig config = interlocking_config();
+                config.set("interlocking_boundary_avoidance",
+                           boundary_avoidance);
+                config.set("interlocking_orientation", orientation);
+                Model model;
+                Print print;
+                PrintObject *object =
+                    overlapping_print_object(model, print, config);
+                REQUIRE(object != nullptr);
+                print.set_status_silent();
+                print.set_no_check_flag(true);
+                object->slice();
+                REQUIRE(object->layer_count() > 0);
+                REQUIRE(object->num_printing_regions() >= 2);
+
+                CHECK_NOTHROW(
+                    InterlockingGenerator::generate_interlocking_structure(
+                        object));
+                CHECK_NOTHROW(
+                    InterlockingGenerator::generate_embedding_wall(object));
+
+                for (const Layer *layer : object->layers()) {
+                    for (size_t region = 0;
+                         region < layer->region_count(); ++region) {
+                        const SurfaceCollection &slices =
+                            layer->get_region(region)->slices;
+                        REQUIRE_FALSE(slices.empty());
+                        for (const Surface &surface : slices.surfaces)
+                            CHECK(std::isfinite(
+                                double(surface.area()) *
+                                SCALING_FACTOR * SCALING_FACTOR));
+                    }
+                }
+            }
+        }
     }
 }

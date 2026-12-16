@@ -569,6 +569,12 @@ functions** in `SupportRecommendedParams.cpp`; the clean core total is
 **56.45% lines**, **67.08% functions**, and **31.14% branches**
 (86,133/152,572 core lines).
 
+The interlocking wave slices real overlapping two-material volumes, then runs
+filtered, unfiltered, rotated, and unrotated connector generation. It reaches
+**224/319 lines**, **246/546 branches**, and **12/19 functions** in
+`InterlockingGenerator.cpp`; the clean core total is **56.61% lines**,
+**67.19% functions**, and **31.24% branches** (86,368/152,572 core lines).
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -284,7 +284,13 @@ if(BUILD_TESTING)
         "Current wipe no-side-scrape mode keeps ordinary transition output"
         "Current wipe nozzle and layer height remain in tcr geometry"
         "Current wipe priming metadata remains a no-op while tower transitions exist"
-        "Current wipe generation is deterministic for full local payloads")
+        "Current wipe generation is deterministic for full local payloads"
+        "Current wipe helper branches handle sparse priming scrape and bridge no-ops"
+        "Current wipe flush matrix slices are deterministic for malformed dimensions"
+        "Current wipe fast multiplier selects the configured purge volume path"
+        "Current wipe reports exact tool counts without sparse no-op records"
+        "Current wipe fine layers keep bridge flow geometry finite"
+        "Current wipe serializes complete transition geometry deterministically")
         string(MAKE_C_IDENTIFIER "${case}" case_id)
         add_test(NAME "contour.current-wipe.${case_id}"
             COMMAND contour_current_wipe_tests "${case}")

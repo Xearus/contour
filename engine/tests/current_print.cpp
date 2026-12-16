@@ -719,3 +719,169 @@ TEST_CASE("Current full print emits ordered custom tool events as a sequence",
     require_finite_print_geometry(fixture.print);
     require_finite_moves(fixture.result);
 }
+
+TEST_CASE("Current print reports status and invalidates completed gcode state",
+          "[Print][Lifecycle][Status][Invalidation][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    config.set("filename_format", std::string("current_{num_filaments}_"
+                                             "{plate_name}"));
+
+    Model model;
+    add_object(model, 0, 0., 0.6);
+    Print print;
+    print.apply(model, config);
+    print.set_no_check_flag(true);
+
+    std::vector<std::pair<int, std::string>> statuses;
+    print.set_status_callback([&statuses](const PrintBase::SlicingStatus &status) {
+        statuses.emplace_back(status.percent, status.text);
+    });
+    print.process();
+
+    REQUIRE_FALSE(statuses.empty());
+    CHECK(std::any_of(statuses.begin(), statuses.end(),
+                      [](const auto &status) {
+                          return status.first >= 0 && !status.second.empty();
+                      }));
+    REQUIRE(print.is_step_done(posSlice));
+    CHECK_FALSE(print.is_step_done(psGCodeExport));
+    CHECK(print.output_filename("plate").find(".gcode") != std::string::npos);
+
+    print.set_gcode_file_ready();
+    REQUIRE(print.finished());
+    print.set_gcode_file_invalidated();
+    CHECK_FALSE(print.finished());
+    CHECK(print.step_state_with_timestamp(psGCodeExport).state ==
+          PrintStateBase::INVALID);
+
+    config.set("machine_end_gcode", std::string("; CURRENT-LATE-END\n"));
+    CHECK(print.apply(model, config) == PrintBase::APPLY_STATUS_INVALIDATED);
+    CHECK(print.step_state_with_timestamp(psGCodeExport).state ==
+          PrintStateBase::INVALID);
+}
+
+TEST_CASE("Current print reloads valid previous gcode",
+          "[Print][GCode][Reload][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    Model model;
+    add_object(model, 0, 0., 0.6);
+    Print print;
+    print.apply(model, config);
+    print.set_plate_origin(Vec3d(7., -3., 0.));
+    print.set_status_silent();
+
+    const std::string path = "./current_print_previous.gcode";
+    {
+        std::ofstream output(path);
+        REQUIRE(output.good());
+        output << "G90\nM82\nG1 X1 Y2 Z0.2 F600\nG1 X2 E0.1 F300\n";
+    }
+
+    GCodeProcessorResult result;
+    result.filament_change_sequence = { 2, 0 };
+    result.nozzle_change_sequence = { 1, 0 };
+    print.export_gcode_from_previous_file(path, &result);
+    REQUIRE_FALSE(result.moves.empty());
+    CHECK(result.filament_change_sequence ==
+          std::vector<unsigned int>({ 2, 0 }));
+    CHECK(result.nozzle_change_sequence ==
+          std::vector<unsigned int>({ 1, 0 }));
+    CHECK(std::any_of(result.moves.begin(), result.moves.end(),
+                      [](const auto &move) {
+                          return is_extrusion(move) &&
+                                 move.position.x() == Approx(9.f);
+                      }));
+    std::remove(path.c_str());
+}
+
+TEST_CASE("Current print inserts i3 traditional timelapse across multiple objects",
+          "[Print][GCode][Timelapse][MultiObject][Current]")
+{
+    DynamicPrintConfig config = print_config(2);
+    config.set_deserialize_strict("printer_structure", "i3");
+    config.set_deserialize_strict("timelapse_type", "0");
+    config.set("time_lapse_gcode", std::string("; CURRENT-I3-TIMELAPSE\n"));
+    config.set("enable_prime_tower", false);
+
+    Model model;
+    add_object(model, 0, 0., 0.8);
+    add_object(model, 1, 45., 0.8);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_i3_timelapse.gcode");
+
+    CHECK(fixture.gcode.find("; CURRENT-I3-TIMELAPSE") != std::string::npos);
+    CHECK_FALSE(fixture.print.has_wipe_tower());
+    CHECK_FALSE(fixture.result.support_traditional_timelapse);
+    const auto labels = labeled_object_order(fixture.result);
+    REQUIRE(labels.size() == 2);
+    require_finite_moves(fixture.result);
+
+    config.option<ConfigOptionEnum<PrintSequence>>("print_sequence")->value =
+        PrintSequence::ByObject;
+    Model sequential_model;
+    add_object(sequential_model, 0, 0., 0.6);
+    add_object(sequential_model, 1, 45., 0.6);
+    const PrintFixture sequential(
+        config, std::move(sequential_model),
+        "./current_print_i3_timelapse_sequence.gcode");
+    REQUIRE(sequential.print.is_sequential_print());
+    CHECK((sequential.result.timelapse_warning_code & (1 << 1)) != 0);
+    CHECK(sequential.gcode.find("; CURRENT-I3-TIMELAPSE") != std::string::npos);
+    require_finite_moves(sequential.result);
+}
+
+TEST_CASE("Current spiral export uses continuous layers without support or tower",
+          "[PrintObject][GCode][Spiral][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    config.set("spiral_mode", true);
+    config.set("enable_support", false);
+    config.set("enable_prime_tower", false);
+    config.set("raft_layers", 0);
+    config.set_deserialize_strict("wall_sequence", "outer wall/inner wall");
+
+    Model model;
+    add_object(model, 0, 0., 3.);
+    const PrintFixture fixture(config, std::move(model),
+                               "./current_print_spiral.gcode");
+
+    REQUIRE(fixture.print.objects().size() == 1);
+    REQUIRE_FALSE(fixture.result.spiral_vase_layers.empty());
+    CHECK(std::all_of(fixture.result.spiral_vase_layers.begin(),
+                      fixture.result.spiral_vase_layers.end(),
+                      [](const auto &layer) { return layer.first > 0.f; }));
+    CHECK_FALSE(fixture.print.has_wipe_tower());
+    CHECK(fixture.print.objects().front()->support_layers().empty());
+    CHECK(fixture.gcode.find("G2 ") == std::string::npos);
+    CHECK(fixture.gcode.find("G3 ") == std::string::npos);
+    require_finite_moves(fixture.result);
+}
+
+TEST_CASE("Current gcode export reports an unwritable output parent",
+          "[Print][GCode][Export][Failure][Current]")
+{
+    DynamicPrintConfig config = print_config(1);
+    Model model;
+    add_object(model, 0, 0., 0.6);
+    Print print;
+    print.apply(model, config);
+    print.set_status_silent();
+    print.set_no_check_flag(true);
+    print.process();
+
+    const std::string blocker = "./current_print_export_blocker";
+    {
+        std::ofstream stream(blocker);
+        REQUIRE(stream.good());
+        stream << "not a directory";
+    }
+    GCodeProcessorResult result;
+    CHECK_THROWS_AS(
+        print.export_gcode(blocker + "/out.gcode", &result),
+        Slic3r::RuntimeError);
+    CHECK_FALSE(print.is_step_done(psGCodeExport));
+    CHECK(result.moves.empty());
+    std::remove(blocker.c_str());
+}

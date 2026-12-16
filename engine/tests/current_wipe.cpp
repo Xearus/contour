@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iomanip>
+#include <sstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -141,6 +143,27 @@ std::pair<size_t, size_t> payload_size(const WipeTowerData &data)
         geometry += change->extrusions.size();
     }
     return {gcode, geometry};
+}
+
+std::string serialize_transition(const WipeTower::ToolChangeResult &change)
+{
+    std::ostringstream out;
+    out << std::setprecision(9)
+        << change.print_z << '|' << change.layer_height << '|'
+        << change.elapsed_time << '|' << change.priming << '|'
+        << change.is_tool_change << '|' << change.initial_tool << '|'
+        << change.new_tool << '|' << change.is_finish_first << '|'
+        << change.is_contact << '|' << change.side_scrape << '|'
+        << change.side_scrape_z_low << '|' << change.side_scrape_depth << '|'
+        << change.side_scrape_min_height_above_base << '|'
+        << change.purge_volume << '|'
+        << change.start_pos.x() << ',' << change.start_pos.y() << '|'
+        << change.end_pos.x() << ',' << change.end_pos.y() << '|'
+        << change.gcode << '|';
+    for (const auto &extrusion : change.extrusions)
+        out << extrusion.pos.x() << ',' << extrusion.pos.y() << ','
+            << extrusion.width << ',' << extrusion.tool << ';';
+    return out.str();
 }
 
 void set_flush_matrix(DynamicPrintConfig &config, unsigned tools,
@@ -562,4 +585,187 @@ TEST_CASE("Current wipe generation is deterministic for full local payloads",
         CHECK(first_changes[i].extrusions.size() ==
               second_changes[i].extrusions.size());
     }
+}
+
+TEST_CASE("Current wipe helper branches handle sparse priming scrape and bridge no-ops",
+          "[WipeTower][Sparse][Priming][SideScrape][Bridge][Deep][Current]")
+{
+    PrintConfig config;
+    config.wipe_tower_no_sparse_layers.value = true;
+    config.timelapse_type.value = TimelapseType::tlTraditional;
+    config.enable_wrapping_detection.value = false;
+    CHECK(wipe_tower_sparse_layers_skipped(config));
+
+    PrintConfig dense;
+    dense.wipe_tower_no_sparse_layers.value = false;
+    dense.timelapse_type.value = TimelapseType::tlTraditional;
+    dense.enable_wrapping_detection.value = false;
+    CHECK_FALSE(wipe_tower_sparse_layers_skipped(dense));
+
+    config.timelapse_type.value = TimelapseType::tlSmooth;
+    CHECK_FALSE(wipe_tower_sparse_layers_skipped(config));
+    config.timelapse_type.value = TimelapseType::tlTraditional;
+    config.enable_wrapping_detection.value = true;
+    CHECK_FALSE(wipe_tower_sparse_layers_skipped(config));
+
+    WipeTower::ToolChangeResult sparse;
+    sparse.initial_tool = 2;
+    sparse.new_tool = 2;
+    sparse.layer_height = 0.2f;
+    WipeTower::ToolChangeResult actual = sparse;
+    actual.new_tool = 1;
+    actual.layer_height = 0.35f;
+    CHECK(wipe_tower_layer_is_sparse({sparse}));
+    CHECK_FALSE(wipe_tower_layer_is_sparse({actual}));
+    CHECK_FALSE(wipe_tower_layer_is_sparse({sparse, actual}));
+    CHECK_FALSE(wipe_tower_layer_is_sparse({}));
+
+    const std::vector<std::vector<WipeTower::ToolChangeResult>> layers =
+        {{sparse}, {}, {actual}, {sparse}, {actual}};
+    CHECK(compute_compacted_wipe_tower_z(layers) ==
+          std::vector<float>({0.f, 0.f, 0.35f, 0.35f, 0.7f}));
+    CHECK(compute_compacted_wipe_tower_z({}).empty());
+
+    config.enable_wrapping_detection.value = false;
+    config.prime_tower_side_scrape.value = false;
+    config.prime_tower_side_scrape_wall_gap.value = 4.;
+    config.prime_tower_side_scrape_length.value = 3.;
+    CHECK(prime_tower_side_scrape_margin(config) == Approx(0.));
+    config.prime_tower_side_scrape.value = true;
+    CHECK(prime_tower_side_scrape_margin(config) == Approx(7.));
+    config.prime_tower_side_scrape_wall_gap.value = -9.;
+    config.prime_tower_side_scrape_length.value = 3.;
+    CHECK(prime_tower_side_scrape_margin(config) == Approx(0.));
+
+    WipeTower tower(config, 0, Vec3d::Zero(), 0, 10.f, {0, 1});
+    CHECK(tower.prime(0.2f, {0, 1}, true).empty());
+    float start = -1.f;
+    float end = -1.f;
+    CHECK_FALSE(tower.get_floating_area(start, end));
+    CHECK(start == Approx(-1.f));
+    CHECK(end == Approx(-1.f));
+    CHECK_FALSE(tower.need_thick_bridge_flow(0.f, 0.2f));
+    CHECK_FALSE(tower.need_thick_bridge_flow(0.f, 0.1f));
+}
+
+TEST_CASE("Current wipe flush matrix slices are deterministic for malformed dimensions",
+          "[WipeTower][Purge][Matrix][Invalid][Current]")
+{
+    const std::vector<double> empty;
+    CHECK(get_flush_volumes_matrix(empty, 0, 1).empty());
+
+    const std::vector<double> odd = {0., 11., 22.};
+    CHECK(get_flush_volumes_matrix(odd, 0, 2) == std::vector<double>({0.}));
+    CHECK(get_flush_volumes_matrix(odd, 1, 2) ==
+          std::vector<double>({11.}));
+
+    const std::vector<double> trailing = {0., 10., 20., 0., 99.};
+    CHECK(get_flush_volumes_matrix(trailing, 0, 2) ==
+          std::vector<double>({0., 10.}));
+    CHECK(get_flush_volumes_matrix(trailing, 1, 2) ==
+          std::vector<double>({20., 0.}));
+    CHECK(get_flush_volumes_matrix(trailing, size_t(-1), 2) == trailing);
+}
+
+TEST_CASE("Current wipe fast multiplier selects the configured purge volume path",
+          "[WipeTower][Purge][Multiplier][Fast][Current]")
+{
+    DynamicPrintConfig normal = wipe_config(2);
+    set_flush_matrix(normal, 2, {0., 420., 420., 0.});
+    normal.option<ConfigOptionFloats>("flush_multiplier_fast")->values = {1.5};
+    DynamicPrintConfig fast = normal;
+    fast.set_deserialize_strict("prime_volume_mode", "Fast");
+
+    const WipeFixture normal_fixture({0, 1}, normal);
+    const WipeFixture fast_fixture({0, 1}, fast);
+    const float normal_volume =
+        first_purge_volume(normal_fixture.print.wipe_tower_data(), 0, 1);
+    const float fast_volume =
+        first_purge_volume(fast_fixture.print.wipe_tower_data(), 0, 1);
+    REQUIRE(normal_volume > 0.f);
+    REQUIRE(fast_volume > normal_volume);
+    CHECK(normal_volume <= 420.f);
+    CHECK(fast_volume <= 630.f);
+    CHECK(fast_volume - normal_volume == Approx(0.5f * 420.f));
+    CHECK(payload_size(normal_fixture.print.wipe_tower_data()).second > 0);
+    CHECK(payload_size(fast_fixture.print.wipe_tower_data()).second > 0);
+}
+
+TEST_CASE("Current wipe reports exact tool counts without sparse no-op records",
+          "[WipeTower][ToolCount][NoOp][Sparse][Current]")
+{
+    DynamicPrintConfig config = wipe_config(3);
+    config.set_deserialize_strict("timelapse_type", "0");
+    config.set("wipe_tower_no_sparse_layers", false);
+    const WipeFixture fixture({0, 1, 2}, config);
+    const WipeTowerData &data = fixture.print.wipe_tower_data();
+    const auto changes = transitions(data);
+    size_t no_ops = 0;
+    for (const auto &layer : data.tool_changes)
+        no_ops += size_t(std::count_if(layer.begin(), layer.end(),
+            [](const WipeTower::ToolChangeResult &result) {
+                return result.initial_tool == result.new_tool;
+            }));
+
+    REQUIRE_FALSE(changes.empty());
+    CHECK(changes.size() == size_t(data.number_of_toolchanges));
+    CHECK(data.number_of_toolchanges >= 3);
+    CHECK(no_ops == 0);
+    CHECK(std::all_of(changes.begin(), changes.end(),
+        [](const auto *change) {
+            return change->initial_tool != change->new_tool;
+        }));
+}
+
+TEST_CASE("Current wipe fine layers keep bridge flow geometry finite",
+          "[WipeTower][Bridge][FineLayer][Geometry][Current]")
+{
+    DynamicPrintConfig config = wipe_config(3);
+    config.set("layer_height", 0.15);
+    config.set("initial_layer_print_height", 0.15);
+    config.set_deserialize_strict("timelapse_type", "0");
+    set_flush_matrix(config, 3, {0., 700., 700., 700., 0., 700.,
+                                700., 700., 0.});
+    const WipeFixture fixture({0, 1, 2}, config);
+    const WipeTowerData &data = fixture.print.wipe_tower_data();
+    const auto changes = transitions(data);
+    size_t bridge_tags = 0;
+    for (const auto *change : changes) {
+        require_transition_payload(*change);
+        if (change->gcode.find("HEIGHT:0.200000") != std::string::npos)
+            ++bridge_tags;
+    }
+
+    CHECK(bridge_tags == 0);
+    CHECK(std::all_of(changes.begin(), changes.end(),
+        [](const auto *change) { return change->layer_height == Approx(0.15f); }));
+    CHECK(data.depth > 0.f);
+    CHECK(payload_size(data).second > 0);
+}
+
+TEST_CASE("Current wipe serializes complete transition geometry deterministically",
+          "[WipeTower][Geometry][Serialization][Deterministic][Current]")
+{
+    DynamicPrintConfig config = wipe_config(2);
+    config.set("prime_tower_side_scrape", true);
+    set_flush_matrix(config, 2, {0., 360., 510., 0.});
+
+    std::vector<std::string> serialized[2];
+    for (size_t run = 0; run < 2; ++run) {
+        const WipeFixture fixture({0, 1}, config);
+        const auto changes = transitions(fixture.print.wipe_tower_data());
+        REQUIRE_FALSE(changes.empty());
+        for (const auto *change : changes) {
+            require_transition_payload(*change);
+            serialized[run].push_back(serialize_transition(*change));
+        }
+    }
+
+    REQUIRE(serialized[0].size() == serialized[1].size());
+    CHECK(serialized[0] == serialized[1]);
+    CHECK(std::all_of(serialized[0].begin(), serialized[0].end(),
+        [](const std::string &value) {
+            return value.find("G1") != std::string::npos &&
+                   value.find(';') != std::string::npos;
+        }));
 }

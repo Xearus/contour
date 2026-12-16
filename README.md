@@ -486,6 +486,13 @@ executed core lines. It covers color/metadata ordering, capacity derivation,
 unprintable limit remapping, multi-nozzle change estimates, used-value updates,
 and preferred candidate retention.
 
+The Print/WipeTower state wave reaches **55.12% lines**, **65.98%**
+functions, and **30.34% branches** (84,019/152,426 core lines), adding 373
+executed core lines. It covers lifecycle status/invalidation, previous-G-code
+reload, multi-object timelapse/sequencing, spiral export, purge matrices and
+multipliers, sparse/priming/scrape/bridge no-ops, tool counts, fine layers,
+serialization, and unwritable-output failure.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

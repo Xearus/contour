@@ -1,6 +1,7 @@
 #include <catch2/catch.hpp>
 
 #include "libslic3r/AdaptiveLayerMerge.hpp"
+#include "libslic3r/Layer.hpp"
 #include "libslic3r/Print.hpp"
 #include "libslic3r/SupportMergePlan.hpp"
 #include "libslic3r/TriangleMesh.hpp"
@@ -44,6 +45,7 @@ DynamicPrintConfig support_merge_config()
     config.set("initial_layer_print_height", 0.1);
     config.set("enable_support", true);
     config.set("printer_model", "Bambu Lab H2D");
+    config.option<ConfigOptionString>("printer_variant", true)->value = "0.4";
     config.set("support_filament", 2);
     config.set("support_interface_filament", 1);
     config.set("skirt_loops", 0);
@@ -300,4 +302,72 @@ TEST_CASE("Support merge plan stays disabled without a complete nozzle inventory
     CHECK(plan.fixed_bands_per_filament.empty());
     CHECK(plan.slabs.empty());
     CHECK(plan.slab_index_per_layer.empty());
+}
+
+TEST_CASE("Support merge plan builds multi-nozzle slabs from sliced regions",
+          "[SupportMerge][SupportMergePlan][MultiNozzle][Current]")
+{
+    DynamicPrintConfig config = support_merge_config();
+    Model model;
+    ModelObject *source = model.add_object();
+    ModelMaterial *first = model.add_material("fine");
+    first->config.set("extruder", 1);
+    ModelMaterial *second = model.add_material("coarse");
+    second->config.set("extruder", 2);
+    ModelVolume *first_volume = source->add_volume(make_cube(4., 4., 1.));
+    first_volume->set_material_id("fine");
+    first_volume->config.set("wall_filament", 1);
+    first_volume->config.set("sparse_infill_filament", 1);
+    first_volume->config.set("solid_infill_filament", 1);
+    ModelVolume *second_volume = source->add_volume(make_cube(2., 4., 1.));
+    second_volume->set_material_id("coarse");
+    second_volume->config.set("wall_filament", 2);
+    second_volume->config.set("sparse_infill_filament", 2);
+    second_volume->config.set("solid_infill_filament", 2);
+    second_volume->translate(Vec3d(1., 0., 0.));
+    source->add_instance();
+    source->ensure_on_bed();
+    source->config.set("enable_support", true);
+    source->config.set("support_filament", 2);
+    source->config.set("support_interface_filament", 1);
+
+    Print print;
+    print.apply(model, config);
+    print.set_status_silent();
+    print.set_no_check_flag(true);
+    PrintObject &object = *print.get_object(0);
+    REQUIRE(object.num_printing_regions() >= 1);
+    object.clear_layers();
+    const ExPolygon area(Points{
+        Point::new_scale(0., 0.), Point::new_scale(4., 0.),
+        Point::new_scale(4., 4.), Point::new_scale(0., 4.)
+    });
+    for (int idx = 0; idx < 8; ++idx) {
+        const double print_z = 0.1 * double(idx + 1);
+        Layer *layer = object.add_layer(
+            idx, 0.1, print_z, print_z - 0.05);
+        for (size_t region_idx = 0;
+             region_idx < object.num_printing_regions(); ++region_idx) {
+            LayerRegion *region = layer->add_region(
+                &object.printing_region(int(region_idx)));
+            region->slices.append(ExPolygons{area}, stInternal);
+        }
+    }
+
+    const SupportMergePlan plan = make_support_merge_plan(object);
+    REQUIRE(plan.enabled);
+    REQUIRE(plan.layer_print_z.size() == 8);
+    REQUIRE_FALSE(plan.candidates_per_layer.empty());
+    REQUIRE_FALSE(plan.interface_candidates_per_layer.empty());
+    REQUIRE_FALSE(plan.fixed_bands_per_filament.empty());
+    REQUIRE_FALSE(plan.slabs.empty());
+    REQUIRE_FALSE(plan.slab_index_per_layer.empty());
+    CHECK(plan.interface_fold_enabled);
+    CHECK(std::all_of(plan.slabs.begin(), plan.slabs.end(),
+                      [](const SupportMergePlan::Slab &slab) {
+                          return slab.top_idx >= slab.bottom_idx &&
+                                 slab.height > 0. &&
+                                 slab.filament_id > 0;
+                      }));
+    CHECK(plan.slab_for_layer(0) != nullptr);
 }

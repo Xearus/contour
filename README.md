@@ -638,6 +638,13 @@ memory metadata, and MD5-backed file IO. It raises `utils.cpp` to **334/518
 lines**, **255/811 branches**, and **55/70 functions**; core coverage reaches
 **56.77% lines** and reachable FFF coverage reaches **59.12% lines**.
 
+The multi-diameter support wave now exercises the enabled planner, not only its
+disabled guard: two material regions, fine/coarse maps, pinned support/interface
+filaments, adaptive bands, slab folding, and lookup boundaries. It raises
+`SupportMergePlan.cpp` to **244/270 lines**, **210/364 branches**, and
+**24/24 functions**; core coverage reaches **56.88% lines** and reachable FFF
+coverage reaches **59.24% lines**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

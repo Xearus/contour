@@ -556,6 +556,11 @@ reaches **56.33% lines**, **66.99% functions**, and **31.04% branches**
 the serial rerun of the timing-sensitive FilamentGroup property suite removes
 CPU-contention timing noise from the measurement.
 
+Run `engine/coverage/run.sh` to rebuild, clear old counters, execute the full
+suite serially, and regenerate a clean report. Set `CONTOUR_COVERAGE_FRESH=1`
+for a completely new CMake tree or override
+`CONTOUR_COVERAGE_BUILD_DIR`/`CONTOUR_COVERAGE_REPORT_DIR`.
+
 The arc-fitting wave exercises circular, linear, mixed, reversed, short, and
 zero-tolerance paths. It reaches **76/80 lines**, **72/120 branches**, and
 **2/2 functions** in `ArcFitter.cpp`; the clean core total rises to

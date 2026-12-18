@@ -613,6 +613,12 @@ texture-, preview-, and no-caller files are listed in
 **58.59% lines**, **69.09% functions**, and **32.29% branches**
 (87,504/149,341 lines) afterward.
 
+The SVG utility wave covers CSS class folding, clip paths, fill and stroke
+conversion, color-region partitioning, overlap ordering, disk caching, and
+malformed/missing inputs. It raises `NSVGUtils.cpp` to **385/494 lines**,
+**394/836 branches**, and **26/28 functions**; core coverage reaches
+**56.46% lines** and reachable FFF coverage reaches **58.79% lines**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

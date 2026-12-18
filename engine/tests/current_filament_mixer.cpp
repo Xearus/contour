@@ -501,6 +501,10 @@ TEST_CASE("Current filament value replacement is limited to used indices",
           std::vector<int>({9, 2, 7, 4}));
     CHECK(FilamentGroupUtils::update_used_filament_values(
               {1, 2}, {8, 9}, {}) == std::vector<int>({1, 2}));
+    CHECK(FilamentGroupUtils::update_used_filament_values(
+              {1}, {8, 9}, {0, 1}) == std::vector<int>({8, 9}));
+    CHECK_THROWS_AS(FilamentGroupUtils::update_used_filament_values(
+                        {1, 2}, {8}, {0, 1}), Slic3r::RuntimeError);
 }
 
 TEST_CASE("Current memoryed group heap retains the best preferred candidates",

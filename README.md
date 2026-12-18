@@ -619,6 +619,12 @@ malformed/missing inputs. It raises `NSVGUtils.cpp` to **385/494 lines**,
 **394/836 branches**, and **26/28 functions**; core coverage reaches
 **56.46% lines** and reachable FFF coverage reaches **58.79% lines**.
 
+The PNG utility wave covers RGB/RGBA/gray encode and decode, scaling, stream
+reads, orientation, signature checks, invalid payloads, and write failures.
+It raises `PNGReadWrite.cpp` to **148/175 lines**, **122/281 branches**, and
+**17/21 functions**; core coverage reaches **56.53% lines** and reachable FFF
+coverage reaches **58.87% lines**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

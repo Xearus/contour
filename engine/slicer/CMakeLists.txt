@@ -198,6 +198,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_orient.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_perimeter.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_placeholder.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_png.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"

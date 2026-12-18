@@ -588,6 +588,13 @@ and **28/57 functions** in `MeshBoolean.cpp`; the clean core total is
 (86,635/152,588 core lines). The tests also repair the MCUT `B_NOT_A`
 dispatcher, which previously returned an empty result.
 
+After merging Bambu Studio through `e80c5de18`, the upstream source closure grew
+to 284 translation units and 156,628 core lines. A fresh serial 53-test run
+re-establishes the baseline at **56.08% lines**, **66.95% functions**, and
+**30.90% branches** (87,832/156,628 core lines). The merge also restores
+custom-printer multi-nozzle fallback and expands preserved filament maps when a
+new solver result adds slots.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/bambulab/BambuStudio",
-  "revision": "930fe93851afbc76b1c64dd37d8728b6a9afc89c",
+  "revision": "e80c5de18619d4a242c687fe2684c53fe4501ed9",
   "scope": "component-characterization-and-headless-fff-isolation",
   "mesh_boolean_backend": "upstream MCUT fallback; OpenMeshCraft is not packaged",
   "components": [
@@ -186,7 +186,7 @@
     }
   ],
   "cross_references": {
-    "bambu_master": "2273faba1db5df289d62bb06884547c632bb9768",
+    "bambu_master": "e80c5de18619d4a242c687fe2684c53fe4501ed9",
     "prusa_master": "a765244dc9b12d8c2c9927596cf2a393bf67ff04"
   },
   "full_slicing_pipeline_verified": false,

@@ -595,6 +595,11 @@ re-establishes the baseline at **56.08% lines**, **66.95% functions**, and
 custom-printer multi-nozzle fallback and expands preserved filament maps when a
 new solver result adds slots.
 
+The conformal-fill cleanup removes 321 retained-but-unreachable polar/chart
+helper lines; the public implementation has used radial ZigZag exclusively.
+The remaining live implementation executes **66/82 lines** and **3/3
+functions**, reducing the denominator before coverage is added.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

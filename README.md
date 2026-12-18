@@ -625,6 +625,13 @@ It raises `PNGReadWrite.cpp` to **148/175 lines**, **122/281 branches**, and
 **17/21 functions**; core coverage reaches **56.53% lines** and reachable FFF
 coverage reaches **58.87% lines**.
 
+The external-resource wave covers UTF-8 percent decoding, file URI authorities,
+Windows portable paths, case-insensitive path walks, ambiguity/failure cases,
+relative resolution, and basename fallback. It raises
+`ResourcePathUtils.hpp` to **126/136 lines** and **12/12 functions**; core
+coverage reaches **56.60% lines** and reachable FFF coverage reaches
+**58.95% lines**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

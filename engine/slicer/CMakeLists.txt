@@ -200,6 +200,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_placeholder.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_png.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_apply.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_resource_path.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_print_object_slice.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_svg_format.cpp"

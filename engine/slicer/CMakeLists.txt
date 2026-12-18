@@ -208,6 +208,7 @@ if(BUILD_TESTING)
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_recommended.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_support_merge.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_mesh.cpp"
+        "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_utils.cpp"
         "${CONTOUR_UPSTREAM_DIR}/engine/tests/current_triangle_selector.cpp")
     target_include_directories(contour_current_advanced_tests PRIVATE
         "${CONTOUR_UPSTREAM_DIR}/tests"

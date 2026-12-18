@@ -632,6 +632,12 @@ relative resolution, and basename fallback. It raises
 coverage reaches **56.60% lines** and reachable FFF coverage reaches
 **58.95% lines**.
 
+The core utility wave covers directory state, copy/rename/check operations, file
+classifiers, UTF-8/path/string helpers, XML, powers, time formatting, process and
+memory metadata, and MD5-backed file IO. It raises `utils.cpp` to **334/518
+lines**, **255/811 branches**, and **55/70 functions**; core coverage reaches
+**56.77% lines** and reachable FFF coverage reaches **59.12% lines**.
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

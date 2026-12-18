@@ -74,6 +74,30 @@ def summarize(files):
     return dict(sorted(groups.items()))
 
 
+def reachable_core_metrics(files, exclusions):
+    by_file = {item["filename"]: item for item in files}
+    excluded_files = []
+    for item in exclusions:
+        filename = item["file"]
+        if filename not in by_file:
+            raise ValueError("Reachability classification does not match the report: " + filename)
+        excluded_files.append(filename)
+    if len(set(excluded_files)) != len(excluded_files):
+        raise ValueError("Reachability classifications contain duplicate files")
+
+    excluded = set(excluded_files)
+    totals = {metric + suffix: 0
+              for metric in METRICS for suffix in ("_covered", "_total")}
+    for filename, item in by_file.items():
+        if not filename.startswith("src/libslic3r/") and filename != "src/slic3r/Utils/ColorSpaceConvert.cpp":
+            continue
+        if filename in excluded:
+            continue
+        for key in totals:
+            totals[key] += item[key]
+    return totals
+
+
 def ratio(metrics, kind):
     covered, total = metrics[kind + "_covered"], metrics[kind + "_total"]
     return f"{covered}/{total} ({100 * covered / total:.2f}%)" if total else "n/a"
@@ -109,6 +133,9 @@ def main():
     groups = summarize(files)
     upstream = json.loads((root / "engine/upstream.json").read_text(encoding="utf-8"))
     regressions = upstream["known_quality_regressions"]
+    reachability = json.loads(
+        (root / "engine/coverage/reachability.json").read_text(encoding="utf-8"))
+    reachable = reachable_core_metrics(files, reachability["exclusions"])
     result = {
         "scope": "compiled headless FFF core, adapter and bundled sources; not all upstream features",
         "system_libraries_instrumented": False,
@@ -118,6 +145,9 @@ def main():
         "unintegrated_test_candidates": upstream.get("unintegrated_test_candidates", []),
         "gcovr_version": subprocess.check_output(["gcovr", "--version"], text=True).splitlines()[0],
         "subsystems": groups,
+        "reachable_core_scope": reachability["scope"],
+        "reachable_core": reachable,
+        "reachable_core_exclusions": reachability["exclusions"],
         "translation_units": inventory,
         "unexecuted_files": [
             item["filename"] for item in files
@@ -143,6 +173,8 @@ def main():
                   for metric in METRICS for suffix in ("_covered", "_total")}
         lines.append("| **" + name + "** | " +
                      " | ".join(ratio(totals, metric) for metric in METRICS) + " |")
+    lines.append("| **Reachable FFF core (evidenced)** | " +
+                 " | ".join(ratio(reachable, metric) for metric in METRICS) + " |")
     lines += [
         "", f"Audited {len(inventory)} distinct production translation units for instrumentation.",
         f"Entirely unexecuted reported files: {len(result['unexecuted_files'])}.",
@@ -150,7 +182,9 @@ def main():
         f"{len(result['translation_units_without_reported_lines'])}; see scope.json.",
         "", "Excluded from the denominator: tests, checker, system libraries, generated build",
         "files, disabled source files, preprocessor-disabled code and uninstantiated templates.",
-        "Compiled but unexercised import/CAD and other features remain in the report.",
+        "Compiled but unexercised import/CAD and other features remain in the core report.",
+        "Reachable FFF core subtracts only exact files documented in "
+        "engine/coverage/reachability.json.",
         "Inline/header function counts are gcovr counts, not a count of API features.",
         f"{len(regressions)} inherited quality-test failure(s) remain explicitly tracked,",
         "not validated behavior; see upstream-known-regression.xml and scope.json.",

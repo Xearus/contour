@@ -47,6 +47,27 @@ class CoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No slicing core"):
             coverage.compilation_inventory([], ENGINE.parent, set())
 
+    def test_reachable_core_excludes_only_exact_evidenced_files(self):
+        files = []
+        for name, hits in (("src/libslic3r/Print.cpp", 8),
+                           ("src/libslic3r/Arrange.cpp", 0),
+                           ("src/clipper/clipper.cpp", 7)):
+            item = {"filename": name}
+            for metric in coverage.METRICS:
+                item.update({metric + "_covered": hits, metric + "_total": 10})
+            files.append(item)
+        result = coverage.reachable_core_metrics(files, [
+            {"file": "src/libslic3r/Arrange.cpp"}])
+        self.assertEqual(result["line_total"], 10)
+        self.assertEqual(result["line_covered"], 8)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            coverage.reachable_core_metrics(files, [
+                {"file": "src/libslic3r/Arrange.cpp"},
+                {"file": "src/libslic3r/Arrange.cpp"}])
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            coverage.reachable_core_metrics(files, [
+                {"file": "src/libslic3r/Missing.cpp"}])
+
 
 class KnownRegressionTests(unittest.TestCase):
     def report(self, extra=""):

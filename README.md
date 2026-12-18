@@ -600,6 +600,13 @@ helper lines; the public implementation has used radial ZigZag exclusively.
 The remaining live implementation executes **66/82 lines** and **3/3
 functions**, reducing the denominator before coverage is added.
 
+Coverage reports now retain the compiled-core total and additionally publish an
+evidence-based **reachable FFF core** metric. Exact GUI-, resin-, disabled-,
+texture-, preview-, and no-caller files are listed in
+`engine/coverage/reachability.json`; the current reachable result is
+**58.51% lines**, **69.09% functions**, and **32.26% branches**
+(87,834/150,124 lines).
+
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,
 disabled source files, preprocessor-disabled code and uninstantiated templates

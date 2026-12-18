@@ -1,0 +1,105 @@
+{
+  "scope": "evidenced headless STL-to-G-code FFF paths",
+  "exclusions": [
+    {
+      "file": "src/libslic3r/Arrange.cpp",
+      "classification": "operation-not-headless-fff-path",
+      "evidence": "Call sites are GUI arrangement operations; no Contour STL-to-G-code entrypoint invokes arrangement."
+    },
+    {
+      "file": "src/libslic3r/ModelArrange.cpp",
+      "classification": "operation-not-headless-fff-path",
+      "evidence": "The public arrange implementation is used by the GUI arrangement operation, not by headless slicing."
+    },
+    {
+      "file": "src/libslic3r/TexturePainting.cpp",
+      "classification": "texture-import-operation",
+      "evidence": "Reachable from texture/OBJ import and the GUI texture dialog; the Contour headless API has no texture or UV state."
+    },
+    {
+      "file": "src/libslic3r/TextureToColor/ColorUtils.cpp",
+      "classification": "texture-import-operation",
+      "evidence": "Only reached through TexturePainting/TextureToColor texture import."
+    },
+    {
+      "file": "src/libslic3r/TextureToColor/TextureToColor.cpp",
+      "classification": "texture-import-operation",
+      "evidence": "Only reached through texture-to-color import, not STL-to-G-code."
+    },
+    {
+      "file": "src/libslic3r/ObjColorUtils.cpp",
+      "classification": "texture-import-operation",
+      "evidence": "Used by BambuStudio/Plater OBJ color workflows; Contour headless slicing accepts no OBJ color state."
+    },
+    {
+      "file": "src/libslic3r/Format/STEP.cpp",
+      "classification": "disabled-entrypoint",
+      "evidence": "The Step loader implementation is compiled, but the headless load_step entrypoint is disabled."
+    },
+    {
+      "file": "src/libslic3r/AABBMesh.cpp",
+      "classification": "no-production-caller",
+      "evidence": "Only self-definitions remain; the current raycast manager uses SLA IndexedMesh and explicitly comments out AABBMesh."
+    },
+    {
+      "file": "src/libslic3r/Frustum.cpp",
+      "classification": "gui-camera-operation",
+      "evidence": "Every callsite outside its own definition is GUI camera/culling code."
+    },
+    {
+      "file": "src/libslic3r/CurveAnalyzer.cpp",
+      "classification": "no-production-caller",
+      "evidence": "PerimeterGenerator includes the header but never calls calculate_curvatures."
+    },
+    {
+      "file": "src/libslic3r/InternalBridgeDetector.cpp",
+      "classification": "no-production-caller",
+      "evidence": "PrintObject includes the header, but no production code constructs or invokes InternalBridgeDetector."
+    },
+    {
+      "file": "src/libslic3r/JumpPointSearch.cpp",
+      "classification": "no-production-caller",
+      "evidence": "No production file calls the public JumpPointSearch functions."
+    },
+    {
+      "file": "src/libslic3r/GCode/PrintExtents.cpp",
+      "classification": "no-production-caller",
+      "evidence": "GCode includes PrintExtents.hpp, but no print-extension function is invoked by the headless export path."
+    },
+    {
+      "file": "src/libslic3r/GCode/PostProcessor.cpp",
+      "classification": "gui-postprocessing-operation",
+      "evidence": "Call sites are BambuStudio GUI post-processing/background jobs, not Contour headless export."
+    },
+    {
+      "file": "src/libslic3r/GCode/BedExcludeChecker.cpp",
+      "classification": "gui-preview-operation",
+      "evidence": "The only production callers are PartPlate and GCodeRenderer GUI preview paths."
+    },
+    {
+      "file": "src/libslic3r/MeasureUtils.hpp",
+      "classification": "gui-measure-operation",
+      "evidence": "Call sites are GL measurement gizmos and GUI operations."
+    },
+    {
+      "file": "src/libslic3r/MinAreaBoundingBox.cpp",
+      "classification": "gui-or-sla-operation",
+      "evidence": "Call sites are the SLA support generator and GUI rotation optimization."
+    },
+    {
+      "file": "src/libslic3r/SLA/IndexedMesh.cpp",
+      "classification": "resin-only",
+      "evidence": "The IndexedMesh implementation is used by SLA/raycast support, not FFF STL-to-G-code."
+    },
+    {
+      "file": "src/libslic3r/FilamentRemapper.cpp",
+      "classification": "cli-application-operation",
+      "evidence": "The only production caller is BambuStudio.cpp CLI remapping, outside Contour's headless engine."
+    },
+    {
+      "file": "src/libslic3r/Format/ExternalMixedFilament.cpp",
+      "classification": "gui-3mf-import-operation",
+      "evidence": "Only the GUI Plater consumes externally supplied mixed-filament metadata; no Contour headless entrypoint supplies it."
+    }
+  ]
+}

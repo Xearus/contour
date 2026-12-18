@@ -10,6 +10,7 @@
 #include "libslic3r/AppConfig.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Utils.hpp"
 
 using namespace Slic3r;
 
@@ -48,8 +49,19 @@ struct RemoveTree {
     boost::filesystem::path path;
 };
 
+std::string repository_resources()
+{
+    const std::string file(__FILE__);
+    const std::string suffix = "/engine/tests/current_presets.cpp";
+    const size_t absolute_pos = file.rfind(suffix);
+    if (absolute_pos != std::string::npos)
+        return file.substr(0, absolute_pos) + "/resources";
+    return "resources";
+}
+
 void load_bundle_presets(PresetBundle &bundle)
 {
+    set_resources_dir(repository_resources());
     DynamicPrintConfig process = bundle.prints.default_preset().config;
     process.set("wall_loops", 4);
     bundle.prints.load_preset("", "Current Process", std::move(process));
@@ -60,7 +72,7 @@ void load_bundle_presets(PresetBundle &bundle)
     bundle.filaments.load_preset("", "Current Filament", std::move(filament));
 
     DynamicPrintConfig printer = bundle.printers.default_preset().config;
-    printer.set("printer_model", "Current Model");
+    printer.set("printer_model", "Bambu Lab H2D");
     printer.set("printer_variant", "0.4");
     bundle.printers.load_preset("", "Current Printer", std::move(printer));
     bundle.filament_presets = {"Current Filament"};
@@ -111,6 +123,7 @@ void require_bundled_anker_files()
 
 size_t load_bundled_anker(PresetBundle &bundle)
 {
+    set_resources_dir(repository_resources());
     require_bundled_anker_files();
     const auto loaded = bundle.load_vendor_configs_from_json(
         bundled_profiles_path().string(), "Anker",
@@ -335,7 +348,7 @@ TEST_CASE("PresetBundle round-trips current selections and configs in AppConfig"
         "filament_settings_id"));
     REQUIRE(restored.printers.get_selected_preset_name() == "Current Printer");
     REQUIRE(restored.printers.get_edited_preset().config.opt_string(
-                "printer_model") == "Current Model");
+                "printer_model") == "Bambu Lab H2D");
     REQUIRE(restored.filament_presets ==
             std::vector<std::string>{"Current Filament"});
 }

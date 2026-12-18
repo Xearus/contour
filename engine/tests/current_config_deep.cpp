@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/Utils.hpp"
 
 using namespace Slic3r;
 
@@ -19,6 +20,17 @@ DynamicPrintConfig deep_defaults()
     DynamicPrintConfig config;
     config.apply(FullPrintConfig::defaults());
     return config;
+}
+
+std::string repository_resources()
+{
+    const std::string file(__FILE__);
+    const std::string suffix = "/engine/tests/current_config_deep.cpp";
+    const size_t absolute_pos = file.rfind(suffix);
+    if (absolute_pos != std::string::npos)
+        return file.substr(0, absolute_pos) + "/resources";
+    REQUIRE(file == "engine/tests/current_config_deep.cpp");
+    return "resources";
 }
 
 bool contains(const std::vector<std::string> &values, const std::string &value)
@@ -267,14 +279,21 @@ TEST_CASE("Deep config validation catches enum and numeric definition failures",
 TEST_CASE("Deep print utility tables select bounded nozzle defaults",
           "[Config][CurrentDeep]")
 {
-    REQUIRE(multi_nozzle_retraction_length(0.2, 8.) == Approx(0.4));
-    REQUIRE(multi_nozzle_retraction_length(0.8, 8.) == Approx(3.0));
-    REQUIRE(multi_nozzle_retraction_length(1.0, 8.) == Approx(8.0));
-    REQUIRE(multi_nozzle_wall_loops(0.2, 9) == 4);
-    REQUIRE(multi_nozzle_top_shell_layers(0.6, 9) == 3);
-    REQUIRE(multi_nozzle_prime_tower_line_width(0.4, 1.2) ==
+    set_resources_dir(repository_resources());
+    DynamicPrintConfig config = deep_defaults();
+    config.set("printer_model", "Bambu Lab H2D");
+    REQUIRE(multi_nozzle_retraction_length(
+                config, 0.2, etDirectDrive, 8.) == Approx(0.4));
+    REQUIRE(multi_nozzle_retraction_length(
+                config, 0.8, etDirectDrive, 8.) == Approx(3.0));
+    REQUIRE(multi_nozzle_retraction_length(
+                config, 1.0, etDirectDrive, 8.) == Approx(8.0));
+    REQUIRE(multi_nozzle_wall_loops(config, 0.2, 9) == 4);
+    REQUIRE(multi_nozzle_top_shell_layers(config, 0.6, 9) == 3);
+    REQUIRE(multi_nozzle_prime_tower_line_width(config, 0.4, 1.2) ==
             Approx(0.8));
-    REQUIRE(multi_nozzle_prime_tower_ramming_line_width(0.6, 0.7) ==
+    REQUIRE(multi_nozzle_prime_tower_ramming_line_width(
+                config, 0.6, 0.7) ==
             Approx(0.));
     REQUIRE(is_multi_nozzle_auto_option("wall_loops#2"));
     REQUIRE_FALSE(is_multi_nozzle_auto_option("outer_wall_speed"));

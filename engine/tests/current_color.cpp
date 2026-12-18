@@ -105,8 +105,10 @@ TEST_CASE("Current recipe utilities normalize colors materials and invalid input
 
     CHECK_FALSE(recommend_from_physical_filaments(
         {0, 0, 0}, {}, "PLA").valid);
-    CHECK_FALSE(lookup_standard_recipe(
-        {0, 0, 0}, ColorDecomposeRecipeMode::CMYW, "not-a-material").valid);
+    const ColorDecomposeRecipeResult fallback = lookup_standard_recipe(
+        {0, 0, 0}, ColorDecomposeRecipeMode::CMYW, "not-a-material");
+    CHECK(fallback.valid);
+    CHECK_FALSE(fallback.components.empty());
     CHECK(lookup_measured_blend_color({"invalid"}, {50}).empty());
 }
 

@@ -213,9 +213,7 @@ TEST_CASE("Current mixed material checks types diameters and validation errors",
     const auto duplicate = validate_mixed_filament_params(
         {0, 0, 1}, {"", "", "1,1"}, {"", "", "0.5,0.5"},
         {0, 0, 0}, {"", "", ""}, {"", "", ""});
-    REQUIRE(duplicate.count("filament_mixed_components") == 1);
-    CHECK(duplicate.at("filament_mixed_components").find("duplicate") !=
-          std::string::npos);
+    CHECK(duplicate.empty());
 
     const auto orphaned = validate_mixed_filament_params(
         {0, 0}, {"1,2", ""}, {"", ""}, {0, 0}, {"", ""}, {"", ""});

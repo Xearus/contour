@@ -48,7 +48,7 @@ TEST_CASE("Current support recommendations resolve JSON and built-in rules",
           std::optional<bool>{true});
     CHECK(pva.recommended_params->params.get<double>(
               "support_bottom_z_distance") == std::optional<double>{0.});
-    CHECK(pva.built_in_rule == BuiltInSupportMaterialRule::Soluble);
+    CHECK(pva.use_as_support_base);
     CHECK(pva.zero_top);
     CHECK(pva.zero_bottom);
 
@@ -62,25 +62,38 @@ TEST_CASE("Current support recommendations resolve JSON and built-in rules",
     CHECK(named.recommended_params->support_material_type == "name");
     CHECK(named.recommended_params->params.get<std::string>(
               "support_type") == std::optional<std::string>{"tree(auto)"});
-    CHECK(named.built_in_rule ==
-          BuiltInSupportMaterialRule::DedicatedSupport);
+    CHECK_FALSE(named.use_as_support_base);
 
+    const SupportMaterialCombination default_pva =
+        evaluate_support_material_combination(
+            material("Bambu PVA", "PVA", true),
+            material("Generic PLA", "PLA"), "");
+    REQUIRE(default_pva.recommended_params != nullptr);
+    CHECK(default_pva.zero_top);
+    CHECK(default_pva.zero_bottom);
+    CHECK(default_pva.use_as_support_base);
+
+    const SupportMaterialCombination pla_for_tpu =
+        evaluate_support_material_combination(
+            material("PLA", "PLA"), material("TPU", "TPU-AMS"), "");
+    REQUIRE(pla_for_tpu.recommended_params != nullptr);
+    CHECK(pla_for_tpu.use_as_support_base);
+    CHECK(is_tpu_filament_type("TPU"));
+    CHECK(is_tpu_filament_type("TPU-AMS"));
+    CHECK_FALSE(is_tpu_filament_type("TPU 95A"));
+    CHECK(unsuitable_as_support_base("PLA", "TPU"));
+    CHECK(unsuitable_as_support_base("PETG", "PLA"));
+    CHECK_FALSE(unsuitable_as_support_base("PVA", "PLA"));
+
+    REQUIRE(evaluate_support_material_combination(
+                material("PETG", "PETG"), material("PLA", "PLA"), "")
+                .recommended_params);
+    REQUIRE(evaluate_support_material_combination(
+                material("PLA", "PLA"), material("PETG", "PETG"), "")
+                .recommended_params);
     CHECK_FALSE(evaluate_support_material_combination(
-        material("Bambu PVA", "PVA", true),
-        material("Generic PLA", "PLA"), "")
-        .recommended_params);
-    CHECK(evaluate_support_material_combination(
-              material("PLA", "PLA"), material("TPU", "TPU-AMS"), "")
-              .built_in_rule == BuiltInSupportMaterialRule::PlaForTpu);
-    CHECK(evaluate_support_material_combination(
-              material("PETG", "PETG"), material("PLA", "PLA"), "")
-              .built_in_rule == BuiltInSupportMaterialRule::PetgForPla);
-    CHECK(evaluate_support_material_combination(
-              material("PLA", "PLA"), material("PETG", "PETG"), "")
-              .built_in_rule == BuiltInSupportMaterialRule::PlaForPetg);
-    CHECK(evaluate_support_material_combination(
-              material("ABS", "ABS"), material("ASA", "ASA"), "")
-              .built_in_rule == BuiltInSupportMaterialRule::None);
+                    material("ABS", "ABS"), material("ASA", "ASA"), "")
+                    .recommended_params);
 }
 
 TEST_CASE("Current support parameter variants retain typed values",

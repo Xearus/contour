@@ -4,6 +4,7 @@
 #include "libslic3r/Print.hpp"
 #include "libslic3r/SupportMergePlan.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/Utils.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,12 +32,18 @@ std::vector<double> heights(size_t count, double height = 0.1)
 
 DynamicPrintConfig support_merge_config()
 {
+    const std::string file(__FILE__);
+    const std::string suffix = "/engine/tests/current_support_merge.cpp";
+    const size_t absolute_pos = file.rfind(suffix);
+    set_resources_dir(absolute_pos != std::string::npos ?
+        file.substr(0, absolute_pos) + "/resources" : "resources");
     DynamicPrintConfig config = DynamicPrintConfig::full_print_config();
     config.set_num_filaments(2);
     config.set_key_value("multi_nozzle_diameter_mode", new ConfigOptionBool(true));
     config.set("layer_height", 0.1);
     config.set("initial_layer_print_height", 0.1);
     config.set("enable_support", true);
+    config.set("printer_model", "Bambu Lab H2D");
     config.set("support_filament", 2);
     config.set("support_interface_filament", 1);
     config.set("skirt_loops", 0);

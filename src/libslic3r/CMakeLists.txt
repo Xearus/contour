@@ -147,8 +147,6 @@ set(lisbslic3r_sources
     Fill/FillRectilinear.hpp
     Fill/FillConformal.cpp
     Fill/FillConformal.hpp
-    Fill/FillConformalChart.cpp
-    Fill/FillConformalChart.hpp
     Fill/FillRadialZigZag.cpp
     Fill/FillRadialZigZag.hpp
     Fill/FillFloatingConcentric.hpp

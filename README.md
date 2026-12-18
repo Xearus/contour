@@ -599,13 +599,19 @@ The conformal-fill cleanup removes 321 retained-but-unreachable polar/chart
 helper lines; the public implementation has used radial ZigZag exclusively.
 The remaining live implementation executes **66/82 lines** and **3/3
 functions**, reducing the denominator before coverage is added.
+The abandoned `FillConformalChart` translation unit is also removed after
+confirming it has no production callers. This eliminates another 783 executable
+lines and leaves the post-cleanup compiled core at **56.26% lines**,
+**67.10% functions**, and **30.99% branches** (87,504/155,524 lines).
 
 Coverage reports now retain the compiled-core total and additionally publish an
 evidence-based **reachable FFF core** metric. Exact GUI-, resin-, disabled-,
 texture-, preview-, and no-caller files are listed in
 `engine/coverage/reachability.json`; the current reachable result is
 **58.51% lines**, **69.09% functions**, and **32.26% branches**
-(87,834/150,124 lines).
+(87,834/150,124 lines) before the chart removal, and
+**58.59% lines**, **69.09% functions**, and **32.29% branches**
+(87,504/149,341 lines) afterward.
 
 This measures the **compiled FFF source closure**, including compiled but unused
 import/CAD functionality, not every upstream capability. System libraries,

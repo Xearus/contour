@@ -23,7 +23,6 @@
 #include "libslic3r/ExPolygon.hpp"
 #include "libslic3r/Fill/Fill.hpp"
 #include "libslic3r/Fill/FillBase.hpp"
-#include "libslic3r/Fill/FillConformalChart.hpp"
 #include "libslic3r/Fill/FillRadialZigZag.hpp"
 #include "libslic3r/Flow.hpp"
 #include "libslic3r/Format/STL.hpp"
@@ -1390,62 +1389,6 @@ TEST_CASE("Fill: conformal infill processes a cube without throwing", "[Fill][Co
             if (!region->fills.entities.empty())
                 any_fill = true;
     REQUIRE(any_fill);
-}
-
-static ExPolygon make_bar(coordf_t len_mm, coordf_t width_mm)
-{
-    Points pts{
-        Point::new_scale(0., 0.),
-        Point::new_scale(len_mm, 0.),
-        Point::new_scale(len_mm, width_mm),
-        Point::new_scale(0., width_mm),
-    };
-    return ExPolygon(pts);
-}
-
-TEST_CASE("Fill: medial chart lofts open bars then closed rings", "[Fill][Conformal]") {
-    const ExPolygon bar  = make_bar(60., 6.);
-    const ExPolygon ring = make_annulus(20., 10.);
-    std::vector<ExPolygon> islands;
-    std::vector<double>    zs;
-    islands.reserve(8);
-    zs.reserve(8);
-    for (int i = 0; i < 4; ++i) {
-        islands.push_back(bar);
-        zs.push_back(0.2 * double(i));
-    }
-    for (int i = 4; i < 8; ++i) {
-        islands.push_back(ring);
-        zs.push_back(0.2 * double(i));
-    }
-
-    auto chart = FillConformal::MedialChart::build(islands, zs, 0.4);
-    REQUIRE(chart);
-    REQUIRE(chart->layer_count() == 8);
-    for (size_t i = 0; i < 4; ++i) {
-        const FillConformal::LayerGenerator *g = chart->layer(i);
-        REQUIRE(g != nullptr);
-        REQUIRE_FALSE(g->closed);
-        REQUIRE(g->polyline.size() >= 2);
-    }
-    for (size_t i = 4; i < 8; ++i) {
-        const FillConformal::LayerGenerator *g = chart->layer(i);
-        REQUIRE(g != nullptr);
-        REQUIRE(g->closed);
-        REQUIRE(g->polyline.size() >= 4);
-    }
-
-    const Point aligned0 = chart->layer(0)->polyline.front();
-    const Point aligned1 = chart->layer(1)->polyline.front();
-    const double aligned_start = (aligned1 - aligned0).cast<double>().norm();
-
-    FillConformal::LayerGenerator g0, g1;
-    REQUIRE(FillConformal::extract_generator(bar, 0.4, g0));
-    REQUIRE(FillConformal::extract_generator(bar, 0.4, g1));
-    g1.polyline.reverse();
-    const double unaligned_start = (g1.polyline.front() - g0.polyline.front()).cast<double>().norm();
-    REQUIRE(aligned_start < unaligned_start);
-    REQUIRE(aligned_start < scale_(2.));
 }
 
 TEST_CASE("Fill: radial zigzag on synthetic annuli", "[Fill][Conformal]") {

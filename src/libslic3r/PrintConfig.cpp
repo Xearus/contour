@@ -265,7 +265,7 @@ const MultiNozzleDiameterRule *find_multi_nozzle_diameter_rule(const ConfigBase 
 {
     const MultiNozzleRuleSet *set = find_multi_nozzle_rule_set(config);
     if (set == nullptr)
-        throw ConfigurationError("printer model " + printer_model_of(config) + " has no multi-diameter rule set");
+        return nullptr;
     for (const MultiNozzleDiameterRule &rule : *set)
         if (std::abs(nozzle_diameter - rule.diameter) < 1e-3)
             return &rule;

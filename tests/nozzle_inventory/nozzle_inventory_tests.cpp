@@ -12,6 +12,7 @@
 #include "libslic3r/NozzleInventory.hpp"
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Utils.hpp"
 
 using namespace Slic3r;
 
@@ -37,6 +38,18 @@ const PrinterSpec RACK_04  {"Rack 0.4 nozzle", "Rack", "0.4", {0.4}, {4}, {nvtSt
 const PrinterSpec RACK_06  {"Rack 0.6 nozzle", "Rack", "0.6", {0.6}, {4}, {nvtStandard}};
 const PrinterSpec RACK_08  {"Rack 0.8 nozzle", "Rack", "0.8", {0.8}, {4}, {nvtStandard}};
 
+struct NozzleInventoryTestResources {
+    NozzleInventoryTestResources()
+    {
+        const std::string file(__FILE__);
+        const std::string suffix =
+            "/tests/nozzle_inventory/nozzle_inventory_tests.cpp";
+        const size_t absolute_pos = file.rfind(suffix);
+        set_resources_dir(absolute_pos != std::string::npos ?
+            file.substr(0, absolute_pos) + "/resources" : "resources");
+    }
+} nozzle_inventory_test_resources;
+
 NozzleSlot nozzle(const std::string &diameter, NozzleVolumeType type) { return {diameter, type, NozzleSlotStatus::Normal}; }
 
 /**
@@ -50,7 +63,19 @@ struct Rig
                                      static_cast<const PrintRegionConfig &>(FullPrintConfig::defaults()), "Default Printer"};
     NozzleInventory         inventory{mirror};
 
-    Rig() { inventory.set_history(&history); }
+    Rig()
+    {
+        set_resources_dir([]() {
+            const std::string file(__FILE__);
+            const std::string suffix =
+                "/tests/nozzle_inventory/nozzle_inventory_tests.cpp";
+            const size_t absolute_pos = file.rfind(suffix);
+            return absolute_pos != std::string::npos ?
+                file.substr(0, absolute_pos) + "/resources" :
+                std::string("resources");
+        }());
+        inventory.set_history(&history);
+    }
 
     /**
      * \brief Load \p spec as a preset, select it and tell the inventory
